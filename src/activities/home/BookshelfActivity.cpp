@@ -17,6 +17,7 @@
 #include "SeriesGrouping.h"
 #include "SeriesViewerActivity.h"
 #include "activities/ActivityManager.h"
+#include "activities/reader/ReaderActivity.h"
 #include "activities/reader/ReaderUtils.h"  // for GO_HOME_MS
 #include "activities/util/ConfirmationActivity.h"
 #include "components/HomeProgressCache.h"
@@ -283,11 +284,15 @@ void BookshelfActivity::openFocused() {
       LOG_ERR("BSH", "OOM: series viewer");
       return;
     }
+    freeCoverBuffer();
     activityManager.pushActivity(std::move(viewer));
     return;
   }
 
-  onSelectBook(seedPath);
+  auto reader = ReaderActivity::create(renderer, mappedInput, seedPath, /*allowFastInitialRefresh=*/false);
+  if (!reader) return;
+  freeCoverBuffer();
+  startActivityForResult(std::move(reader), nullptr);
 }
 
 void BookshelfActivity::dropEntry(const std::string& path) {
