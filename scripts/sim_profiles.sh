@@ -13,6 +13,13 @@
 #   sim_profiles.sh env [NAME]    PlatformIO env for NAME (default profile if empty)
 #   sim_profiles.sh default       name of the profile used when DEVICE is empty
 #   sim_profiles.sh menu          interactive picker on stdout
+#   sim_profiles.sh resolve [NAME]  profile to build: NAME if given, else a pick
+#                                 when interactive, else the default
+#
+# SIM_TTY=1 states that the invoking shell had a terminal on both its stdin and
+# its stdout. The Makefile sets it because a recipe's command substitution
+# hands this script a pipe on stdout, where `[ -t 1 ]` is always false; a caller
+# that runs the script directly gets the real test instead.
 
 set -eu
 
@@ -76,6 +83,28 @@ list() {
   profiles | cut -f1,2
 }
 
+interactive() {
+  if [ -n "${SIM_TTY:-}" ]; then
+    [ "$SIM_TTY" = 1 ]
+  else
+    [ -t 0 ] && [ -t 1 ]
+  fi
+}
+
+resolve() {
+  name=${1:-}
+  if [ -n "$name" ]; then
+    env_for "$name" >/dev/null || die_unknown "$name"
+    printf '%s\n' "$name"
+    return 0
+  fi
+  if [ "${SIM_NO_PROMPT:-}" = 1 ] || ! interactive; then
+    printf '%s\n' "$DEFAULT_PROFILE"
+    return 0
+  fi
+  menu
+}
+
 menu() {
   if command -v fzf >/dev/null 2>&1; then
     choice=$(list | fzf --prompt='simulator device> ' --height=50% --reverse)
@@ -86,12 +115,12 @@ menu() {
 
   n=1
   while IFS="$(printf '\t')" read -r name description; do
-    printf '%2d) %-24s %s\n' "$n" "$name" "$description"
+    printf '%2d) %-24s %s\n' "$n" "$name" "$description" >&2
     n=$((n + 1))
   done <<EOF
 $(list)
 EOF
-  printf 'device> '
+  printf 'device> ' >&2
   read -r answer || exit 1
   case "$answer" in
     '' | *[!0-9]*) die_unknown "$answer" ;;
@@ -111,5 +140,6 @@ case "$command" in
     env_for "$name" || die_unknown "$name"
     ;;
   menu) menu ;;
+  resolve) resolve "${2:-}" ;;
   *) die_unknown "$command" ;;
 esac
