@@ -8,7 +8,6 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <Xtc.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -16,6 +15,7 @@
 
 #include "MappedInputManager.h"
 #include "SeriesGrouping.h"
+#include "SeriesViewerActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/reader/ReaderUtils.h"  // for GO_HOME_MS
 #include "activities/util/ConfirmationActivity.h"
@@ -37,15 +37,6 @@ constexpr int kCoverPadTop = 8;
 constexpr int kLabelGap = 6;
 constexpr int kFooterSafeMargin = 10;
 constexpr int kMaxBookshelfBooks = 300;
-
-// Thumbnail BMP path for an entry. The shelf cache stores only the source
-// path to keep RAM tight; the thumb location is a deterministic function of
-// that path (same hash Epub/Xtc used when generating it), so recompute here at
-// tile build time rather than persisting the string.
-std::string thumbPathFor(const std::string& path, int height) {
-  if (FsHelpers::hasXtcExtension(path)) return Xtc(path, "/.crosspoint").getThumbBmpPath(height);
-  return Epub(path, "/.crosspoint").getThumbBmpPath(height);
-}
 
 // True when two entries belong in the same shelf tile. The shelf shows the
 // whole library, so we ONLY group by explicit series metadata -- the
@@ -134,7 +125,7 @@ void BookshelfActivity::buildTiles() {
 
     const BookshelfCache::Entry& seed = entries[tile.entryIndices.front()];
     tile.label = tile.entryIndices.size() > 1 ? stackLabel(seed) : seed.title;
-    tile.thumbPath = thumbPathFor(seed.path, HomeRenderer::kThumbnailCoverHeight);
+    tile.thumbPath = HomeRenderer::coverThumbPath(seed.path, HomeRenderer::kThumbnailCoverHeight);
     tiles.push_back(std::move(tile));
   }
 
@@ -270,14 +261,33 @@ void BookshelfActivity::openFocused() {
   clampFocus();
   const Tile& tile = tiles[focusIndex];
 
-  // Open the tile's seed book (for a stack, its first member).
-  const std::string path = entries[tile.entryIndices.front()].path;
-  if (!Storage.exists(path.c_str())) {
+  const std::string seedPath = entries[tile.entryIndices.front()].path;
+  if (!Storage.exists(seedPath.c_str())) {
     // The tile outlived its file; drop it and rebuild the grid in place.
-    dropEntry(path);
+    dropEntry(seedPath);
     return;
   }
-  onSelectBook(path);
+
+  if (tile.entryIndices.size() > 1) {
+    // Series stack: drill in with the members the shelf already grouped. The
+    // viewer re-discovers from the SD card on open, so this seed list only has
+    // to be a valid starting point.
+    std::vector<SeriesGrouping::SeriesBook> books;
+    books.reserve(tile.entryIndices.size());
+    for (int idx : tile.entryIndices) {
+      const BookshelfCache::Entry& e = entries[idx];
+      books.push_back(SeriesGrouping::SeriesBook{e.path, e.title, e.seriesName, e.seriesIndex});
+    }
+    auto viewer = makeUniqueNoThrow<SeriesViewerActivity>(renderer, mappedInput, tile.label, std::move(books));
+    if (!viewer) {
+      LOG_ERR("BSH", "OOM: series viewer");
+      return;
+    }
+    activityManager.pushActivity(std::move(viewer));
+    return;
+  }
+
+  onSelectBook(seedPath);
 }
 
 void BookshelfActivity::dropEntry(const std::string& path) {

@@ -1,8 +1,11 @@
 #include "HomeRenderer.h"
 
 #include <Bitmap.h>
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <Xtc.h>
 
 #include <cstdio>
 
@@ -30,6 +33,11 @@ void drawCountBadge(const GfxRenderer& renderer, int coverX, int coverY, int cov
 }  // namespace
 
 namespace HomeRenderer {
+
+std::string coverThumbPath(const std::string& bookPath, int height) {
+  if (FsHelpers::hasXtcExtension(bookPath)) return Xtc(bookPath, "/.crosspoint").getThumbBmpPath(height);
+  return Epub(bookPath, "/.crosspoint").getThumbBmpPath(height);
+}
 
 void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
                    int stackSize) {

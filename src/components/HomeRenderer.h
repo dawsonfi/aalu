@@ -20,6 +20,13 @@ namespace HomeRenderer {
 // generated thumbs are only reused when the height matches.
 constexpr int kThumbnailCoverHeight = 210;
 
+// Cover thumbnail BMP path for a book on the SD card. The path is a
+// deterministic function of the source file and the cache height, matching the
+// thumbnails `BookshelfCache::scan` and `SeriesGrouping::discoverSeriesMembers`
+// generate. The shelf cache stores only the source path, so callers recompute
+// this rather than persisting the string.
+std::string coverThumbPath(const std::string& bookPath, int height);
+
 // Draws a shelf tile: the cover thumbnail centred in the slot, plus a small
 // count badge in the top-right when the tile is a series stack (stackSize > 1).
 // A missing or unreadable thumbnail leaves the slot blank; the label below the
