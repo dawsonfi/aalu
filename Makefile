@@ -6,6 +6,10 @@ DEVICE      ?=
 SIM_PROFILE := $(if $(DEVICE),$(DEVICE),$(shell $(PROFILES) default))
 SIM_ENV     := $(shell $(PROFILES) env "$(SIM_PROFILE)" 2>/dev/null)
 
+# A recipe's command substitution hands the script a pipe on stdout, so the
+# script cannot test `[ -t 1 ]` for itself; the recipe reports it instead.
+EXPORT_SIM_TTY := if [ -t 0 ] && [ -t 1 ]; then SIM_TTY=1; else SIM_TTY=0; fi; export SIM_TTY;
+
 help:
 	@echo "AALU Makefile targets:"
 	@echo "  make emulator          Ask for a profile at a terminal, then build and launch it"
@@ -16,7 +20,8 @@ help:
 	@echo "  make sim-build         Build only — produces .pio/build/<env>/program"
 	@echo "  make sim-clean         Wipe simulator build caches and on-disk SD-card cache"
 	@echo ""
-	@echo "Profiles: asked only when stdin and stdout are both terminals."
+	@echo "Profiles: asked only when stdin and stdout are both terminals. The picker"
+	@echo "  needs one too, and refuses (non-zero) instead of waiting when redirected."
 	@echo "  SIM_NO_PROMPT=1        use the default profile even at a terminal"
 	@echo "  DEVICE=<name>          explicit profile; never asks (make sim DEVICE=x3)"
 	@echo ""
@@ -29,7 +34,7 @@ help:
 # prerequisites first, so a prompt in this recipe would come after the build.
 emulator: sim
 sim: $(SDCARD) fs_link
-	@if [ -t 0 ] && [ -t 1 ]; then SIM_TTY=1; else SIM_TTY=0; fi; export SIM_TTY; \
+	@$(EXPORT_SIM_TTY) \
 	profile=$$($(PROFILES) resolve "$(DEVICE)"); status=$$?; \
 	if [ $$status -ne 0 ]; then \
 	  [ $$status -eq 1 ] && echo "No profile chosen." >&2; \
@@ -48,8 +53,13 @@ sim-list:
 	@$(PROFILES) list
 
 sim-menu:
-	@profile=$$($(PROFILES) menu) || { echo "No profile chosen."; exit 1; } ; \
-	$(MAKE) sim DEVICE=$$profile
+	@$(EXPORT_SIM_TTY) \
+	profile=$$($(PROFILES) menu); status=$$?; \
+	if [ $$status -ne 0 ]; then \
+	  [ $$status -eq 1 ] && echo "No profile chosen." >&2; \
+	  exit $$status; \
+	fi; \
+	$(MAKE) sim DEVICE="$$profile"
 
 $(SDCARD):
 	@mkdir -p $@

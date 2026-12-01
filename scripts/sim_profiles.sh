@@ -12,7 +12,8 @@
 #   sim_profiles.sh list          name<TAB>description, one per line
 #   sim_profiles.sh env [NAME]    PlatformIO env for NAME (default profile if empty)
 #   sim_profiles.sh default       name of the profile used when DEVICE is empty
-#   sim_profiles.sh menu          interactive picker on stdout
+#   sim_profiles.sh menu          interactive picker on stdout; refuses when
+#                                 there is no terminal to ask on
 #   sim_profiles.sh resolve [NAME]  profile to build: NAME if given, else a pick
 #                                 when interactive, else the default
 #
@@ -106,6 +107,12 @@ resolve() {
 }
 
 menu() {
+  if ! interactive; then
+    echo "sim_profiles.sh: no terminal for the profile picker" >&2
+    echo "  run it at a terminal, or name a profile: make sim DEVICE=<name> (make sim-list)" >&2
+    exit 2
+  fi
+
   if command -v fzf >/dev/null 2>&1; then
     choice=$(list | fzf --prompt='simulator device> ' --height=50% --reverse)
     [ -n "$choice" ] || exit 1
