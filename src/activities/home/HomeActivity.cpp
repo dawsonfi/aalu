@@ -885,7 +885,7 @@ void HomeActivity::loopFlat() {
     }
   };
 
-  const Rect hero = GUI.flatHomeHeroRect(content);
+  const Rect hero = GUI.flatHomeHeroRect(content, renderer);
   const auto heroTouch =
       mappedInput.colTouch(column, hero.x, std::max(1, hero.width), 1, hero.y, hero.y + hero.height, hero.width);
   if (heroTouch != MappedInputManager::RowTouch::None) {
@@ -895,8 +895,8 @@ void HomeActivity::loopFlat() {
 
   const int thumbs = flatThumbCount();
   if (thumbs > 0) {
-    const Rect first = GUI.flatHomeThumbRect(content, 0, thumbs);
-    const int step = thumbs > 1 ? GUI.flatHomeThumbRect(content, 1, thumbs).x - first.x : first.width;
+    const Rect first = GUI.flatHomeThumbRect(content, 0, thumbs, renderer);
+    const int step = thumbs > 1 ? GUI.flatHomeThumbRect(content, 1, thumbs, renderer).x - first.x : first.width;
     const auto touch =
         mappedInput.colTouch(column, first.x, std::max(1, step), thumbs, first.y, first.y + first.height, first.width);
     if (touch != MappedInputManager::RowTouch::None) {
@@ -938,7 +938,7 @@ void HomeActivity::renderFlat() {
 
   // Record the band before the theme paints into it: storeCoverBuffer()
   // snapshots exactly this region.
-  const Rect coverBand = GUI.flatHomeCoverBand(content);
+  const Rect coverBand = GUI.flatHomeCoverBand(content, renderer);
   coverRectX = coverBand.x;
   coverRectY = coverBand.y;
   coverRectW = coverBand.width;

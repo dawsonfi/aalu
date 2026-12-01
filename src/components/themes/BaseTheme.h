@@ -336,10 +336,10 @@ class BaseTheme {
   // drawFlatHomeCover() derives the band it paints from these same functions,
   // so the drawn tiles and the touch bands cannot drift apart.
   // `content` is UITheme::getContentArea()'s rect.
-  virtual Rect flatHomeCoverBand(const Rect&) const { return Rect{}; }
+  virtual Rect flatHomeCoverBand(const Rect&, const GfxRenderer&) const { return Rect{}; }
   virtual Rect flatHomeMenuBand(const Rect&) const { return Rect{}; }
-  virtual Rect flatHomeHeroRect(const Rect&) const { return Rect{}; }
-  virtual Rect flatHomeThumbRect(const Rect&, int, int) const { return Rect{}; }
+  virtual Rect flatHomeHeroRect(const Rect&, const GfxRenderer&) const { return Rect{}; }
+  virtual Rect flatHomeThumbRect(const Rect&, int, int, const GfxRenderer&) const { return Rect{}; }
   virtual Rect flatHomeMenuTileRect(const Rect&, int, int) const { return Rect{}; }
   // Paints the flat home's hero card, thumbnail row and the divider between
   // them into `content`, then the focus outline for `selectorIndex` (0 = hero,

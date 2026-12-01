@@ -27,10 +27,10 @@ class AaluFlatTheme : public AaluTheme {
                          int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                          std::function<bool()> storeCoverBuffer) const override;
 
-  Rect flatHomeCoverBand(const Rect& content) const override;
+  Rect flatHomeCoverBand(const Rect& content, const GfxRenderer& renderer) const override;
   Rect flatHomeMenuBand(const Rect& content) const override;
-  Rect flatHomeHeroRect(const Rect& content) const override;
-  Rect flatHomeThumbRect(const Rect& content, int index, int count) const override;
+  Rect flatHomeHeroRect(const Rect& content, const GfxRenderer& renderer) const override;
+  Rect flatHomeThumbRect(const Rect& content, int index, int count, const GfxRenderer& renderer) const override;
   Rect flatHomeMenuTileRect(const Rect& menuBand, int index, int count) const override;
 
   int homeCoverThumbHeight(const GfxRenderer& renderer, int index) const override;

@@ -19,7 +19,7 @@ constexpr int kBandGap = 84;           // hero bottom to thumbnail row top; the 
 constexpr int kThumbWidth = 140;       // one thumbnail slot; the three-column grid is fixed
 constexpr int kThumbGap = 20;          // horizontal gap between thumbnail slots
 constexpr int kThumbTitleGap = 6;      // cover to title label
-constexpr int kThumbTitleHeight = 14;  // title slot
+constexpr int kThumbTitleLines = 2;    // title label wraps to at most two lines
 constexpr int kThumbColumns = 3;
 
 // The menu band is chrome, not part of the scaled band: it keeps its height and
@@ -32,18 +32,21 @@ constexpr int kMenuTileGap = 8;
 constexpr int kMenuIconSize = 32;
 constexpr int kMenuIconLabelGap = 6;
 
-// Hero + divider gap + one thumbnail tile, at scale 100. Of the space above the
-// menu band, this is what has to fit.
-constexpr int kReferenceBandHeight =
-    kHeroCoverHeight + kBandGap + HomeRenderer::kThumbnailCoverHeight + kThumbTitleGap + kThumbTitleHeight;
+// Hero + divider gap + one thumbnail tile with its wrapped title, at scale 100
+// for a title line of `lineHeight`. Of the space above the menu band, this is
+// what has to fit.
+constexpr int referenceBandHeight(const int lineHeight) {
+  return kHeroCoverHeight + kBandGap + HomeRenderer::kThumbnailCoverHeight + kThumbTitleGap +
+         kThumbTitleLines * lineHeight;
+}
 
 // Percent of the reference size the band can keep inside `contentHeight`.
 // 100 on a portrait panel, less when the panel is short (landscape), 0 when
 // there is no room for the band at all.
-constexpr int scalePercent(int contentHeight, int topPadding, int buttonHintsHeight) {
+constexpr int scalePercent(int contentHeight, int topPadding, int buttonHintsHeight, int lineHeight) {
   const int available = contentHeight - topPadding - buttonHintsHeight - kMenuBandHeight;
   if (available <= 0) return 0;
-  const int pct = available * 100 / kReferenceBandHeight;
+  const int pct = available * 100 / referenceBandHeight(lineHeight);
   return pct < 100 ? pct : 100;
 }
 
@@ -64,9 +67,10 @@ struct Geometry {
   int rowHeight = 0;  // cover + title slot
 };
 
-inline Geometry compute(const int contentHeight, const int topPadding, const int buttonHintsHeight) {
+inline Geometry compute(const int contentHeight, const int topPadding, const int buttonHintsHeight,
+                        const int lineHeight) {
   Geometry g;
-  g.scale = scalePercent(contentHeight, topPadding, buttonHintsHeight);
+  g.scale = scalePercent(contentHeight, topPadding, buttonHintsHeight, lineHeight);
   if (g.scale <= 0) return g;
   const auto scaled = [&g](const int value) { return value * g.scale / 100; };
   g.visible = true;
@@ -80,7 +84,7 @@ inline Geometry compute(const int contentHeight, const int topPadding, const int
   g.thumbGap = scaled(kThumbGap);
   g.thumbCoverHeight = scaled(HomeRenderer::kThumbnailCoverHeight);
   g.thumbTitleGap = scaled(kThumbTitleGap);
-  g.thumbTitleHeight = scaled(kThumbTitleHeight);
+  g.thumbTitleHeight = scaled(kThumbTitleLines * lineHeight);
   g.rowY = g.originY + g.heroHeight + g.bandGap;
   g.rowHeight = g.thumbCoverHeight + g.thumbTitleGap + g.thumbTitleHeight;
   return g;

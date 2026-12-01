@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "lib/EpdFont/builtinFonts/ubuntu_10_regular.h"
 #include "src/components/themes/aalu-flat/AaluFlatLayout.h"
 
 // The flat home's band has to fit above the menu band on every panel the UI
@@ -16,6 +17,9 @@ constexpr int kLandscapeHeight = 480;
 // AaluFlatMetrics inherits AaluMetrics' chrome.
 constexpr int kTopPadding = 40;
 constexpr int kButtonHintsHeight = 40;
+// The theme derives the title slot from renderer.getLineHeight(UI_10_FONT_ID);
+// UI_10_FONT_ID is the built-in ubuntu_10, whose advanceY is that line height.
+const int kTitleLineHeight = ubuntu_10_regular.advanceY;
 
 using AaluFlatLayout::compute;
 using AaluFlatLayout::Geometry;
@@ -24,32 +28,48 @@ int bandBottom(const Geometry& g) { return g.originY + g.heroHeight + g.bandGap 
 
 int menuTop(const int contentHeight) { return contentHeight - kButtonHintsHeight - AaluFlatLayout::kMenuBandHeight; }
 
-TEST(AaluFlatLayout, PortraitKeepsTheReferenceLayout) {
-  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight);
+TEST(AaluFlatLayout, PortraitScalesTheBandToFitTheTwoLineTitle) {
+  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
 
   EXPECT_TRUE(g.visible);
-  EXPECT_EQ(g.scale, 100);
-  EXPECT_EQ(g.heroHeight, 300);
-  EXPECT_EQ(g.heroWidth, 200);
-  EXPECT_EQ(g.thumbCoverHeight, HomeRenderer::kThumbnailCoverHeight);
-  EXPECT_EQ(g.thumbWidth, 140);
-  EXPECT_EQ(g.rowHeight, 230);
-  EXPECT_EQ(g.rowY, 40 + 300 + 84);
+  // Two 24px title lines push the reference band to 648px, over the 640px a
+  // 480x800 portrait leaves above its menu band: the band scales to 98%.
+  EXPECT_EQ(g.scale, 98);
+  EXPECT_EQ(g.heroHeight, 294);
+  EXPECT_EQ(g.heroWidth, 196);
+  EXPECT_EQ(g.thumbCoverHeight, 205);
+  EXPECT_EQ(g.thumbWidth, 137);
+  EXPECT_EQ(g.thumbTitleHeight, 2 * kTitleLineHeight * 98 / 100);
+  EXPECT_EQ(g.rowHeight, 205 + g.thumbTitleGap + g.thumbTitleHeight);
+  EXPECT_EQ(g.rowY, kTopPadding + 294 + g.bandGap);
 }
 
 TEST(AaluFlatLayout, PortraitBandClearsTheMenuBandAndTheButtonHints) {
-  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight);
+  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
 
   EXPECT_LE(bandBottom(g), menuTop(kPortraitHeight));
 }
 
+TEST(AaluFlatLayout, ReferenceBandTouchesButDoesNotCrossTheMenuBandAtFullScale) {
+  // The shortest panel the band keeps at scale 100 (300 + 84 + 210 + 6 + two
+  // 24px title lines) leaves exactly the reference height above the menu band.
+  const int kHeight = kTopPadding + kButtonHintsHeight + AaluFlatLayout::kMenuBandHeight +
+                      AaluFlatLayout::referenceBandHeight(kTitleLineHeight);
+  const Geometry g = compute(kHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+
+  EXPECT_EQ(g.scale, 100);
+  EXPECT_EQ(bandBottom(g), menuTop(kHeight));
+  EXPECT_EQ(g.rowHeight, HomeRenderer::kThumbnailCoverHeight + AaluFlatLayout::kThumbTitleGap +
+                             AaluFlatLayout::kThumbTitleLines * kTitleLineHeight);
+}
+
 TEST(AaluFlatLayout, LandscapeShrinksTheBandInsteadOfRunningUnderTheMenu) {
-  const Geometry g = compute(kLandscapeHeight, kTopPadding, kButtonHintsHeight);
+  const Geometry g = compute(kLandscapeHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
 
   EXPECT_TRUE(g.visible);
   EXPECT_LT(g.scale, 100);
-  // 480 - 40 (header) - 40 (hints) - 80 (menu band) = 320 px for a 614 px band.
-  EXPECT_EQ(g.scale, 320 * 100 / AaluFlatLayout::kReferenceBandHeight);
+  // 480 - 40 (header) - 40 (hints) - 80 (menu band) = 320 px for a 648 px band.
+  EXPECT_EQ(g.scale, 320 * 100 / AaluFlatLayout::referenceBandHeight(kTitleLineHeight));
   EXPECT_LT(g.heroHeight, 300);
   EXPECT_LT(g.thumbCoverHeight, HomeRenderer::kThumbnailCoverHeight);
   EXPECT_LE(bandBottom(g), menuTop(kLandscapeHeight));
@@ -61,7 +81,7 @@ TEST(AaluFlatLayout, BothLandscapeRotationsAndInvertedPortraitKeepTheSameBand) {
   const int heights[] = {kPortraitHeight, kLandscapeHeight, kPortraitHeight, kLandscapeHeight};
   const int widths[] = {kPortraitWidth, kLandscapeWidth, kPortraitWidth, kLandscapeWidth};
   for (int i = 0; i < 4; ++i) {
-    const Geometry g = compute(heights[i], kTopPadding, kButtonHintsHeight);
+    const Geometry g = compute(heights[i], kTopPadding, kButtonHintsHeight, kTitleLineHeight);
     EXPECT_LE(bandBottom(g), menuTop(heights[i]))
         << "band overflows for a " << widths[i] << "x" << heights[i] << " panel";
     // The hero keeps its 2:3 cover and stays inside the panel's width.
@@ -71,11 +91,11 @@ TEST(AaluFlatLayout, BothLandscapeRotationsAndInvertedPortraitKeepTheSameBand) {
 }
 
 TEST(AaluFlatLayout, ThumbnailGridIsCentredAndDoesNotOverlap) {
-  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight);
+  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
   const int rowX = AaluFlatLayout::thumbRowX(kPortraitWidth, g.thumbWidth, g.thumbGap);
 
-  // 3 * 140 + 2 * 20 = 460, centred in 480.
-  EXPECT_EQ(rowX, 10);
+  // 3 * 137 + 2 * 19 = 449, centred in 480.
+  EXPECT_EQ(rowX, 15);
 
   for (int i = 0; i < AaluFlatLayout::kThumbColumns; ++i) {
     const int x = AaluFlatLayout::thumbTileX(kPortraitWidth, g.thumbWidth, g.thumbGap, i);
@@ -105,7 +125,7 @@ int tileAt(const int x, const int y, const int left, const int step, const int c
 }
 
 TEST(AaluFlatLayout, ThumbnailHitBandsLandOnTheDrawnTiles) {
-  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight);
+  const Geometry g = compute(kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
   const int left = AaluFlatLayout::thumbTileX(kPortraitWidth, g.thumbWidth, g.thumbGap, 0);
   const int step = g.thumbWidth + g.thumbGap;
   const int y = g.rowY + g.thumbCoverHeight / 2;
@@ -153,7 +173,8 @@ TEST(AaluFlatLayout, MenuTilesFitTheBandForFourAndFiveEntries) {
 
 TEST(AaluFlatLayout, NoRoomLeavesTheBandInvisible) {
   // Less than the menu band plus the top padding: nothing can be drawn.
-  const Geometry g = compute(kTopPadding + AaluFlatLayout::kMenuBandHeight, kTopPadding, kButtonHintsHeight);
+  const Geometry g =
+      compute(kTopPadding + AaluFlatLayout::kMenuBandHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
 
   EXPECT_FALSE(g.visible);
   EXPECT_EQ(g.scale, 0);

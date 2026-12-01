@@ -66,9 +66,9 @@ const uint8_t* iconForName(const UIIcon icon) {
 // Local geometry: the theme's own draw code and its BaseTheme::flatHome*Rect
 // overrides both build rects through these, so a tap cannot land off the tile
 // that was painted.
-Geometry geometryFor(const Rect& content) {
+Geometry geometryFor(const Rect& content, const int lineHeight) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  return AaluFlatLayout::compute(content.height, metrics.homeTopPadding, metrics.buttonHintsHeight);
+  return AaluFlatLayout::compute(content.height, metrics.homeTopPadding, metrics.buttonHintsHeight, lineHeight);
 }
 
 Rect coverBandRect(const Rect& content, const Geometry& g) {
@@ -213,14 +213,17 @@ void drawEmpty(const GfxRenderer& renderer, const Rect& content, const Geometry&
 
 }  // namespace
 
-Rect AaluFlatTheme::flatHomeCoverBand(const Rect& content) const {
-  return coverBandRect(content, geometryFor(content));
+Rect AaluFlatTheme::flatHomeCoverBand(const Rect& content, const GfxRenderer& renderer) const {
+  return coverBandRect(content, geometryFor(content, renderer.getLineHeight(UI_10_FONT_ID)));
 }
 
-Rect AaluFlatTheme::flatHomeHeroRect(const Rect& content) const { return heroCoverRect(content, geometryFor(content)); }
+Rect AaluFlatTheme::flatHomeHeroRect(const Rect& content, const GfxRenderer& renderer) const {
+  return heroCoverRect(content, geometryFor(content, renderer.getLineHeight(UI_10_FONT_ID)));
+}
 
-Rect AaluFlatTheme::flatHomeThumbRect(const Rect& content, const int index, const int) const {
-  return thumbTileRect(content, geometryFor(content), index);
+Rect AaluFlatTheme::flatHomeThumbRect(const Rect& content, const int index, const int,
+                                      const GfxRenderer& renderer) const {
+  return thumbTileRect(content, geometryFor(content, renderer.getLineHeight(UI_10_FONT_ID)), index);
 }
 
 Rect AaluFlatTheme::flatHomeMenuBand(const Rect& content) const {
@@ -237,7 +240,7 @@ Rect AaluFlatTheme::flatHomeMenuTileRect(const Rect& menuBand, const int index, 
 }
 
 int AaluFlatTheme::homeCoverThumbHeight(const GfxRenderer& renderer, const int index) const {
-  const Geometry g = geometryFor(UITheme::getContentArea(renderer));
+  const Geometry g = geometryFor(UITheme::getContentArea(renderer), renderer.getLineHeight(UI_10_FONT_ID));
   if (!g.visible) return 0;
   return index == 0 ? g.heroHeight : g.thumbCoverHeight;
 }
@@ -246,7 +249,7 @@ void AaluFlatTheme::drawFlatHomeCover(GfxRenderer& renderer, const Rect& content
                                       const std::vector<FlatHomeTile>& tiles, const int selectorIndex,
                                       bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                                       std::function<bool()> storeCoverBuffer) const {
-  const Geometry g = geometryFor(content);
+  const Geometry g = geometryFor(content, renderer.getLineHeight(UI_10_FONT_ID));
   if (!g.visible) return;
 
   if (!bufferRestored) {
@@ -269,10 +272,15 @@ void AaluFlatTheme::drawFlatHomeCover(GfxRenderer& renderer, const Rect& content
           }
           const std::string label = tileLabel(tiles[i]);
           if (!label.empty()) {
-            const std::string drawn = renderer.truncatedText(UI_10_FONT_ID, label.c_str(), tile.width);
-            renderer.drawText(UI_10_FONT_ID,
-                              tile.x + (tile.width - renderer.getTextWidth(UI_10_FONT_ID, drawn.c_str())) / 2,
-                              tile.y + g.thumbCoverHeight + g.thumbTitleGap, drawn.c_str());
+            const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+            const std::vector<std::string> lines =
+                renderer.wrappedText(UI_10_FONT_ID, label.c_str(), tile.width, /*maxLines=*/2);
+            int lineY = tile.y + g.thumbCoverHeight + g.thumbTitleGap;
+            for (const auto& line : lines) {
+              const int lineWidth = renderer.getTextWidth(UI_10_FONT_ID, line.c_str());
+              renderer.drawText(UI_10_FONT_ID, tile.x + (tile.width - lineWidth) / 2, lineY, line.c_str());
+              lineY += lineHeight;
+            }
           }
         }
       }
