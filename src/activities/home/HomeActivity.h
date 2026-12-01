@@ -89,6 +89,7 @@ class HomeActivity final : public Activity {
   // and the flat band share one table.
   static constexpr int kMaxHomeMenuItems = 6;
   int homeMenuItems(const char** labels, UIIcon* icons) const;
+  void activateMenuItem(int menuIndex);
 
   // --- Flat home (BaseTheme::HomeLayout::Flat) ---
   // Tiles of the flat home: index 0 is the hero, the rest are the thumbnail row.
@@ -98,8 +99,14 @@ class HomeActivity final : public Activity {
   bool isFlatHome() const;
   void buildFlatTiles();
   static bool readSeriesMetadata(const std::string& path, std::string& seriesName, std::string& seriesIndex);
+  void loopFlat();
   void renderFlat();
+  void activateFlatSelection();
+  void activateFlatTile(int tileIndex);
+  void moveFlatFocus(int dRow, int dCol);
+  int flatFocusRow(int selector) const;
   int flatRowBase(int row) const;
+  int flatRowItemCount(int row) const;
   int flatThumbCount() const { return flatTiles.empty() ? 0 : static_cast<int>(flatTiles.size()) - 1; }
   bool storeCoverBuffer();    // Store frame buffer for cover image
   bool restoreCoverBuffer();  // Restore frame buffer from stored cover

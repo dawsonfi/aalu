@@ -72,6 +72,31 @@ int HomeActivity::homeMenuItems(const char** labels, UIIcon* icons) const {
   return count;
 }
 
+void HomeActivity::activateMenuItem(const int menuIndex) {
+  switch (indexToMenuItem(menuIndex, slotItem())) {
+    case HomeMenuItem::FILE_BROWSER:
+      onFileBrowserOpen();
+      break;
+    case HomeMenuItem::LIBRARY:
+      onLibraryOpen();
+      break;
+    case HomeMenuItem::PLUGINS:
+      onPluginsOpen();
+      break;
+    case HomeMenuItem::OPDS_BROWSER:
+      onOpdsBrowserOpen();
+      break;
+    case HomeMenuItem::FILE_TRANSFER:
+      onFileTransferOpen();
+      break;
+    case HomeMenuItem::SETTINGS_MENU:
+      onSettingsOpen();
+      break;
+    default:
+      break;
+  }
+}
+
 bool HomeActivity::isFlatHome() const { return UITheme::getInstance().getTheme().homeLayout() == HomeLayout::Flat; }
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
@@ -381,30 +406,13 @@ void HomeActivity::loop() {
       onRecentBookSelected(recentBooks[selectorIndex].path);
       return;
     }
-    const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, slotItem())) {
-      case HomeMenuItem::FILE_BROWSER:
-        onFileBrowserOpen();
-        break;
-      case HomeMenuItem::LIBRARY:
-        onLibraryOpen();
-        break;
-      case HomeMenuItem::PLUGINS:
-        onPluginsOpen();
-        break;
-      case HomeMenuItem::OPDS_BROWSER:
-        onOpdsBrowserOpen();
-        break;
-      case HomeMenuItem::FILE_TRANSFER:
-        onFileTransferOpen();
-        break;
-      case HomeMenuItem::SETTINGS_MENU:
-        onSettingsOpen();
-        break;
-      default:
-        break;
-    }
+    activateMenuItem(selectorIndex - static_cast<int>(recentBooks.size()));
   };
+
+  if (isFlatHome()) {
+    loopFlat();
+    return;
+  }
 
   // Cover grid home splits navigation by button group (see below); the flat
   // next/previous cycle is for the classic list home only.
@@ -730,10 +738,184 @@ void HomeActivity::buildFlatTiles() {
   }
 }
 
+void HomeActivity::activateFlatTile(const int tileIndex) {
+  if (tileIndex < 0 || tileIndex >= static_cast<int>(flatTiles.size())) return;
+  const FlatHomeTile& tile = flatTiles[tileIndex];
+  if (tile.members.empty()) return;
+  if (tile.stackSize <= 1) {
+    onRecentBookSelected(tile.members.front()->path);
+    return;
+  }
+
+  // Series stack: the F2 drill-in viewer. The cached member list is keyed the
+  // same way the shelf and the viewer key it, so a series already opened from
+  // the shelf opens instantly; otherwise the SD card is walked once and the
+  // result persisted.
+  const std::string cacheKey = SeriesGrouping::countCacheKey(tile.members.front()->path, tile.seriesName);
+  std::vector<SeriesGrouping::SeriesBook> books;
+  if (!SeriesGrouping::loadCachedBooks(cacheKey, books)) {
+    std::vector<SeriesGrouping::SeriesBook> seed;
+    seed.reserve(tile.members.size());
+    for (const RecentBook* book : tile.members) {
+      seed.push_back(SeriesGrouping::SeriesBook{book->path, book->title, tile.seriesName, std::nullopt});
+    }
+    const Rect popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+    GUI.fillPopupProgress(renderer, popupRect, 0);
+    books = SeriesGrouping::discoverSeriesMembers(std::move(seed), renderer, popupRect,
+                                                  HomeRenderer::kThumbnailCoverHeight);
+    SeriesGrouping::saveCachedBooks(cacheKey, books);
+  }
+
+  std::string title = tile.seriesName;
+  if (title.empty()) {
+    // Folder-grouped stack: the parent folder names the series.
+    const std::string& path = tile.members.front()->path;
+    const auto lastSlash = path.find_last_of('/');
+    if (lastSlash != std::string::npos && lastSlash > 0) {
+      const auto prevSlash = path.find_last_of('/', lastSlash - 1);
+      const auto start = prevSlash == std::string::npos ? 0 : prevSlash + 1;
+      title = path.substr(start, lastSlash - start);
+    }
+  }
+
+  activityManager.pushActivity(
+      std::make_unique<SeriesViewerActivity>(renderer, mappedInput, std::move(title), std::move(books)));
+}
+
+int HomeActivity::flatFocusRow(const int selector) const {
+  if (selector <= 0) return 0;
+  return selector <= flatThumbCount() ? 1 : 2;
+}
+
 int HomeActivity::flatRowBase(const int row) const {
   if (row <= 0) return 0;
   if (row == 1) return 1;
   return 1 + flatThumbCount();
+}
+
+int HomeActivity::flatRowItemCount(const int row) const {
+  if (row == 0) return flatTiles.empty() ? 0 : 1;
+  if (row == 1) return flatThumbCount();
+  char const* labels[kMaxHomeMenuItems];
+  UIIcon icons[kMaxHomeMenuItems];
+  return homeMenuItems(labels, icons);
+}
+
+void HomeActivity::moveFlatFocus(const int dRow, const int dCol) {
+  constexpr int kRows = 3;  // hero, thumbnail row, menu band
+  if (dRow != 0) {
+    int row = flatFocusRow(selectorIndex);
+    for (int step = 0; step < kRows; ++step) {
+      row = (row + dRow + kRows) % kRows;
+      if (flatRowItemCount(row) > 0) {
+        // There is one thumbnail row, so a vertical move has no column to
+        // preserve: it lands on the row's first tile.
+        selectorIndex = flatRowBase(row);
+        requestUpdate();
+        return;
+      }
+    }
+    return;
+  }
+  if (dCol == 0) return;
+  const int row = flatFocusRow(selectorIndex);
+  const int count = flatRowItemCount(row);
+  if (count <= 1) return;
+  const int base = flatRowBase(row);
+  selectorIndex = base + ((selectorIndex - base + count + dCol) % count);
+  requestUpdate();
+}
+
+void HomeActivity::activateFlatSelection() {
+  // Release the cover snapshot before leaving home: the sub-activities are
+  // heap-hungry (the transfer server especially) and the band is repainted on
+  // the way back anyway.
+  freeCoverBuffer();
+  const int row = flatFocusRow(selectorIndex);
+  if (row == 0) {
+    activateFlatTile(0);
+    return;
+  }
+  if (row == 1) {
+    activateFlatTile(selectorIndex);
+    return;
+  }
+  activateMenuItem(selectorIndex - flatRowBase(2));
+}
+
+void HomeActivity::loopFlat() {
+  // Back keeps the classic home's shortcut: open the most recently read book.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && !recentBooks.empty()) {
+    onRecentBookSelected(recentBooks.front().path);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    activateFlatSelection();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+    moveFlatFocus(-1, 0);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+    moveFlatFocus(+1, 0);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    moveFlatFocus(0, -1);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    moveFlatFocus(0, +1);
+    return;
+  }
+
+  // Touch: hero, then the thumbnail row, then the menu band. Every band comes
+  // from the theme's geometry, so a tap lands on the tile that was painted.
+  const Rect content = UITheme::getInstance().getContentArea(renderer);
+  int column = -1;
+  const auto applyTouch = [this](const int selector, const MappedInputManager::RowTouch touch) {
+    if (touch == MappedInputManager::RowTouch::Tap) {
+      selectorIndex = selector;
+      haptic_feedback::touchAction();
+      activateFlatSelection();
+    } else if (touch == MappedInputManager::RowTouch::Down && selectorIndex != selector) {
+      selectorIndex = selector;
+      requestUpdate();
+    }
+  };
+
+  const Rect hero = GUI.flatHomeHeroRect(content);
+  const auto heroTouch =
+      mappedInput.colTouch(column, hero.x, std::max(1, hero.width), 1, hero.y, hero.y + hero.height, hero.width);
+  if (heroTouch != MappedInputManager::RowTouch::None) {
+    applyTouch(0, heroTouch);
+    return;
+  }
+
+  const int thumbs = flatThumbCount();
+  if (thumbs > 0) {
+    const Rect first = GUI.flatHomeThumbRect(content, 0, thumbs);
+    const int step = thumbs > 1 ? GUI.flatHomeThumbRect(content, 1, thumbs).x - first.x : first.width;
+    const auto touch =
+        mappedInput.colTouch(column, first.x, std::max(1, step), thumbs, first.y, first.y + first.height, first.width);
+    if (touch != MappedInputManager::RowTouch::None) {
+      applyTouch(1 + column, touch);
+      return;
+    }
+  }
+
+  char const* labels[kMaxHomeMenuItems];
+  UIIcon icons[kMaxHomeMenuItems];
+  const int menuCount = homeMenuItems(labels, icons);
+  const Rect band = GUI.flatHomeMenuBand(content);
+  const Rect firstTile = GUI.flatHomeMenuTileRect(band, 0, menuCount);
+  const int tileStep = menuCount > 1 ? GUI.flatHomeMenuTileRect(band, 1, menuCount).x - firstTile.x : firstTile.width;
+  const auto menuTouch = mappedInput.colTouch(column, firstTile.x, std::max(1, tileStep), menuCount, firstTile.y,
+                                              firstTile.y + firstTile.height, firstTile.width);
+  if (menuTouch != MappedInputManager::RowTouch::None) {
+    applyTouch(1 + thumbs + column, menuTouch);
+  }
 }
 
 void HomeActivity::renderFlat() {
