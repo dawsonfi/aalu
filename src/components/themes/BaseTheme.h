@@ -150,6 +150,26 @@ enum UIIcon {
   Blocks
 };
 
+// Home layouts a theme can draw. Classic is the cover card above a vertical
+// menu list; Flat is a hero card above a single thumbnail row above a
+// horizontal menu band. HomeActivity derives its navigation model and its touch
+// bands from the theme's layout, so the hit targets always match the drawn
+// tiles (the same contract getMenuRowHeight() has for the classic list).
+enum class HomeLayout { Classic, Flat };
+
+// One tile of the flat home: the hero card at index 0, the thumbnail row after
+// it. RecentBook carries no series fields (the F2 shelf keeps them in the
+// bookshelf cache), so HomeActivity resolves the series metadata and the stack
+// count before handing the tiles to the theme.
+struct FlatHomeTile {
+  // Books this tile stands for, most recently read first. The front book's
+  // cover is the one painted. Empty only for a tile that is not drawn.
+  std::vector<const RecentBook*> members;
+  std::string seriesName;
+  std::string seriesIndex;  // hero only; already formatted for display
+  int stackSize = 1;        // books represented by the tile (1 = standalone)
+};
+
 // Default theme implementation (Classic Theme)
 // Additional themes can inherit from this and override methods as needed
 
@@ -304,6 +324,29 @@ class BaseTheme {
   // Thumb generation height for home covers; 0 means use metrics.homeCoverHeight.
   // Themes with slots wider than 0.6 aspect override this so covers still fill.
   virtual int homeCoverThumbHeight(const GfxRenderer&) const { return 0; }
+  // Same, per home slot: index 0 is the hero. The flat home draws a large hero
+  // above small thumbnails, so it needs two heights; the default forwards to
+  // the single-height hook above.
+  virtual int homeCoverThumbHeight(const GfxRenderer& renderer, int) const { return homeCoverThumbHeight(renderer); }
+
+  // The home layout this theme draws (see HomeLayout above).
+  virtual HomeLayout homeLayout() const { return HomeLayout::Classic; }
+  // Geometry of the flat home, in screen pixels for the current orientation.
+  // Only consulted when homeLayout() is Flat; the Classic defaults are empty.
+  // drawFlatHomeCover() derives the band it paints from these same functions,
+  // so the drawn tiles and the touch bands cannot drift apart.
+  // `content` is UITheme::getContentArea()'s rect.
+  virtual Rect flatHomeCoverBand(const Rect&) const { return Rect{}; }
+  virtual Rect flatHomeMenuBand(const Rect&) const { return Rect{}; }
+  virtual Rect flatHomeHeroRect(const Rect&) const { return Rect{}; }
+  virtual Rect flatHomeThumbRect(const Rect&, int, int) const { return Rect{}; }
+  virtual Rect flatHomeMenuTileRect(const Rect&, int, int) const { return Rect{}; }
+  // Paints the flat home's hero card, thumbnail row and the divider between
+  // them into `content`, then the focus outline for `selectorIndex` (0 = hero,
+  // 1..len(tiles)-1 = thumbnail). The menu band is drawn by drawButtonMenu().
+  // `tiles` always has the hero at index 0; only tiles[1..] are the row.
+  virtual void drawFlatHomeCover(GfxRenderer&, const Rect&, const std::vector<FlatHomeTile>&, int, bool&, bool&, bool&,
+                                 std::function<bool()>) const {}
 
   // Shared constants and helpers for battery drawing (used by all themes)
   static constexpr int batteryPercentSpacing = 4;

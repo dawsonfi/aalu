@@ -6,6 +6,7 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -81,6 +82,25 @@ class HomeActivity final : public Activity {
   void onPluginsOpen();
 
   int getMenuItemCount() const;
+  // Menu entries the home draws, in order: Browse Files, Library, the
+  // Plugins/OPDS slot when configured, File Transfer, Settings, plus Continue
+  // Reading when the theme puts it in the menu. Fills the caller's arrays (at
+  // most kMaxHomeMenuItems entries) and returns the count, so the classic list
+  // and the flat band share one table.
+  static constexpr int kMaxHomeMenuItems = 6;
+  int homeMenuItems(const char** labels, UIIcon* icons) const;
+
+  // --- Flat home (BaseTheme::HomeLayout::Flat) ---
+  // Tiles of the flat home: index 0 is the hero, the rest are the thumbnail row.
+  // RecentBook carries no series fields, so the series metadata and the stack
+  // counts are resolved here from the EPUB cache and the series count cache.
+  std::vector<FlatHomeTile> flatTiles;
+  bool isFlatHome() const;
+  void buildFlatTiles();
+  static bool readSeriesMetadata(const std::string& path, std::string& seriesName, std::string& seriesIndex);
+  void renderFlat();
+  int flatRowBase(int row) const;
+  int flatThumbCount() const { return flatTiles.empty() ? 0 : static_cast<int>(flatTiles.size()) - 1; }
   bool storeCoverBuffer();    // Store frame buffer for cover image
   bool restoreCoverBuffer();  // Restore frame buffer from stored cover
   void freeCoverBuffer();     // Free the stored cover buffer

@@ -15,7 +15,9 @@
 #include <Xtc.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "CrossPointSettings.h"
@@ -24,6 +26,10 @@
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
+#include "SeriesGrouping.h"
+#include "SeriesViewerActivity.h"
+#include "components/HomeProgressCache.h"
+#include "components/HomeRenderer.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/BookProgress.h"
@@ -38,6 +44,35 @@ int HomeActivity::getMenuItemCount() const {
   }
   return count;
 }
+
+int HomeActivity::homeMenuItems(const char** labels, UIIcon* icons) const {
+  int count = 0;
+  labels[count] = tr(STR_BROWSE_FILES);
+  icons[count++] = Folder;
+  labels[count] = tr(STR_LIBRARY);
+  icons[count++] = Library;
+  if (slotItem() != HomeMenuItem::NONE) {
+    labels[count] = hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER);
+    icons[count++] = hasPlugins ? Plugins : Book;
+  }
+  labels[count] = tr(STR_FILE_TRANSFER);
+  icons[count++] = Transfer;
+  labels[count] = tr(STR_SETTINGS_TITLE);
+  icons[count++] = Settings;
+  if (UITheme::getInstance().getMetrics().homeContinueReadingInMenu && !recentBooks.empty()) {
+    // Leads the menu, matching where the classic list inserts it.
+    for (int i = count; i > 0; --i) {
+      labels[i] = labels[i - 1];
+      icons[i] = icons[i - 1];
+    }
+    labels[0] = tr(STR_CONTINUE_READING);
+    icons[0] = Book;
+    ++count;
+  }
+  return count;
+}
+
+bool HomeActivity::isFlatHome() const { return UITheme::getInstance().getTheme().homeLayout() == HomeLayout::Flat; }
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
   recentBooks.clear();
@@ -180,10 +215,14 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
   Rect popupRect;
 
   int progress = 0;
-  for (RecentBook& book : recentBooks) {
+  for (int i = 0; i < static_cast<int>(recentBooks.size()); ++i) {
+    RecentBook& book = recentBooks[i];
     // The cover grid shares one slot size; generating at any other height
-    // would rescale the dithered thumb at draw time and alias badly.
-    const int thumbHeight = coverGridUi ? coverGridUi->thumbHeightFor() : coverHeight;
+    // would rescale the dithered thumb at draw time and alias badly. The theme
+    // answers per slot because the flat home's hero is drawn larger than its
+    // thumbnails; a theme with one slot size returns the same height for all.
+    const int slotHeight = UITheme::getInstance().getTheme().homeCoverThumbHeight(renderer, i);
+    const int thumbHeight = coverGridUi ? coverGridUi->thumbHeightFor() : (slotHeight > 0 ? slotHeight : coverHeight);
     if (coverGridUi) {
       loadGridCover(book, thumbHeight, showingLoading, popupRect);
       ++progress;
@@ -276,6 +315,12 @@ void HomeActivity::onEnter() {
 
   const auto base = static_cast<int>(recentBooks.size());
   selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
+
+  // The flat home groups the recents into a hero plus a thumbnail row; the
+  // classic home reads recentBooks directly.
+  if (!coverGridUi && isFlatHome()) {
+    buildFlatTiles();
+  }
 
   // Trigger first update
   requestUpdate();
@@ -493,6 +538,10 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+  if (isFlatHome()) {
+    renderFlat();
+    return;
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
@@ -566,29 +615,17 @@ void HomeActivity::render(RenderLock&&) {
                           std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
 
   // Build menu items dynamically
-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER),
-                                        tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Settings};
-
-  if (slotItem() != HomeMenuItem::NONE) {
-    menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
-    menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
-  }
-
-  if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
-    // Insert Continue Reading at the top if enabled in theme
-    menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
-    menuIcons.insert(menuIcons.begin(), Book);
-  }
+  char const* menuLabels[kMaxHomeMenuItems];
+  UIIcon menuIcons[kMaxHomeMenuItems];
+  const int menuCount = homeMenuItems(menuLabels, menuIcons);
 
   GUI.drawButtonMenu(
       renderer,
       Rect{content.x, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, content.width,
            pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
                          metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
-      static_cast<int>(menuItems.size()),
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
-      [&menuItems](int index) { return std::string(menuItems[index]); },
+      menuCount, metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
+      [&menuLabels](int index) { return std::string(menuLabels[index]); },
       [&menuIcons](int index) { return menuIcons[index]; });
 
   const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
@@ -598,6 +635,150 @@ void HomeActivity::render(RenderLock&&) {
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 
   firstRenderDone = true;
+  if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
+    loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
+  }
+}
+
+// --- Flat home ------------------------------------------------------------------
+// See BaseTheme::HomeLayout: the hero card, the thumbnail row and the menu band
+// are the theme's; the tiles, their series metadata and the navigation are here.
+
+bool HomeActivity::readSeriesMetadata(const std::string& path, std::string& seriesName, std::string& seriesIndex) {
+  seriesName.clear();
+  seriesIndex.clear();
+  if (!FsHelpers::hasReflowableBookExtension(path)) return false;
+  // Heap-allocated, like the cover loaders here: an Epub object is larger than
+  // the task stack budget.
+  auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!epub) return false;
+  // buildIfMissing=false: entering home must not trigger a slow re-parse. A book
+  // whose metadata cache is missing simply renders without its series.
+  if (!epub->load(false, true)) return false;
+  Epub::SyncMetadata metadata;
+  if (!epub->loadSyncMetadata(metadata) || metadata.series.empty()) return false;
+  seriesName = std::move(metadata.series);
+  if (metadata.seriesIndex.has_value()) {
+    // %g so a whole ordinal prints as "2", not "2.0".
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%g", static_cast<double>(*metadata.seriesIndex));
+    seriesIndex = buffer;
+  }
+  return true;
+}
+
+void HomeActivity::buildFlatTiles() {
+  flatTiles.clear();
+  if (recentBooks.empty()) return;
+
+  // One metadata read per recent, reused for the hero's series line and for
+  // grouping the row. AaluFlatMetrics caps the recents at the hero plus the
+  // row's three tiles, so the row can never overflow its columns.
+  std::vector<std::string> seriesNames(recentBooks.size());
+  std::vector<std::string> seriesIndexes(recentBooks.size());
+  for (size_t i = 0; i < recentBooks.size(); ++i) {
+    readSeriesMetadata(recentBooks[i].path, seriesNames[i], seriesIndexes[i]);
+  }
+  SeriesGrouping::loadSeriesCounts();
+
+  // The hero is always a single book: it is the continue-reading anchor, and
+  // stack visuals would dilute it.
+  FlatHomeTile hero;
+  hero.members.push_back(&recentBooks.front());
+  hero.seriesName = seriesNames.front();
+  hero.seriesIndex = seriesIndexes.front();
+  flatTiles.push_back(std::move(hero));
+
+  // The row groups by series -- the shelf's own rule -- so one series takes one
+  // tile instead of one slot per member. Tile order follows recents order.
+  for (size_t i = 1; i < recentBooks.size(); ++i) {
+    int match = -1;
+    for (size_t t = 1; t < flatTiles.size(); ++t) {
+      const FlatHomeTile& tile = flatTiles[t];
+      if (SeriesGrouping::shouldGroup(tile.members.front()->path, tile.seriesName, recentBooks[i].path,
+                                      seriesNames[i])) {
+        match = static_cast<int>(t);
+        break;
+      }
+    }
+    if (match < 0) {
+      FlatHomeTile tile;
+      tile.members.push_back(&recentBooks[i]);
+      tile.seriesName = seriesNames[i];
+      tile.seriesIndex = seriesIndexes[i];
+      flatTiles.push_back(std::move(tile));
+    } else {
+      flatTiles[match].members.push_back(&recentBooks[i]);
+    }
+  }
+
+  // Stack size: the recents that landed in the tile, raised to the real total
+  // once a drill-in has walked the series on the SD card.
+  for (size_t t = 1; t < flatTiles.size(); ++t) {
+    FlatHomeTile& tile = flatTiles[t];
+    tile.stackSize = static_cast<int>(tile.members.size());
+    if (tile.seriesName.empty()) continue;
+    const int cached =
+        SeriesGrouping::lookupSeriesCount(SeriesGrouping::countCacheKey(tile.members.front()->path, tile.seriesName));
+    if (cached > tile.stackSize) tile.stackSize = cached;
+  }
+
+  for (const FlatHomeTile& tile : flatTiles) {
+    if (!tile.members.empty()) HomeProgressCache::getInstance().loadProgressFor(tile.members.front()->path);
+  }
+}
+
+int HomeActivity::flatRowBase(const int row) const {
+  if (row <= 0) return 0;
+  if (row == 1) return 1;
+  return 1 + flatThumbCount();
+}
+
+void HomeActivity::renderFlat() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto pageWidth = renderer.getScreenWidth();
+  const Rect content = UITheme::getInstance().getContentArea(renderer);
+
+  renderer.clearScreen();
+
+  // A snapshot from the other output polarity holds the other byte form (night
+  // mode keeps images pre-inverted): redraw it instead of pasting it back.
+  if (coverBufferStored && coverBufferInverted != display.isInverted()) {
+    freeCoverBuffer();
+    coverRendered = false;
+  }
+  bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
+
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
+                 nullptr, false);
+
+  // Record the band before the theme paints into it: storeCoverBuffer()
+  // snapshots exactly this region.
+  const Rect coverBand = GUI.flatHomeCoverBand(content);
+  coverRectX = coverBand.x;
+  coverRectY = coverBand.y;
+  coverRectW = coverBand.width;
+  coverRectH = coverBand.height;
+  GUI.drawFlatHomeCover(renderer, content, flatTiles, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
+                        std::bind(&HomeActivity::storeCoverBuffer, this));
+
+  char const* menuLabels[kMaxHomeMenuItems];
+  UIIcon menuIcons[kMaxHomeMenuItems];
+  const int menuCount = homeMenuItems(menuLabels, menuIcons);
+  GUI.drawButtonMenu(
+      renderer, GUI.flatHomeMenuBand(content), menuCount, selectorIndex - flatRowBase(2),
+      [&menuLabels](int index) { return std::string(menuLabels[index]); },
+      [&menuIcons](int index) { return menuIcons[index]; });
+
+  const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
+                                            tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+
+  renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  firstRenderDone = true;
+
   if (!recentsLoaded && !recentsLoading) {
     recentsLoading = true;
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
