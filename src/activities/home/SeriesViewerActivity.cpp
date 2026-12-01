@@ -13,6 +13,7 @@
 
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "activities/reader/ReaderActivity.h"
 #include "activities/reader/ReaderUtils.h"  // for GO_HOME_MS
 #include "components/HomeProgressCache.h"
 #include "components/HomeRenderer.h"
@@ -142,7 +143,7 @@ void SeriesViewerActivity::loop() {
       changed = true;
     }
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    onSelectBook(books[focusIndex].path);
+    openBook(books[focusIndex].path);
     return;
   }
 
@@ -150,6 +151,15 @@ void SeriesViewerActivity::loop() {
     clampScroll();
     requestUpdate();
   }
+}
+
+void SeriesViewerActivity::openBook(const std::string& path) {
+  auto reader = ReaderActivity::create(renderer, mappedInput, path, /*allowFastInitialRefresh=*/false);
+  if (!reader) return;
+  // Release the ~48 KB framebuffer snapshot before the reader takes the heap; render() rebuilds it on
+  // return.
+  freeCoverBuffer();
+  startActivityForResult(std::move(reader), nullptr);
 }
 
 int SeriesViewerActivity::rowCount() const { return (static_cast<int>(books.size()) + kCols - 1) / kCols; }

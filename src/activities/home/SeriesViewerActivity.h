@@ -61,4 +61,7 @@ class SeriesViewerActivity final : public Activity {
   // Long-press Back: re-discover the series from the SD card, overwrite the
   // per-series cache, and rebuild the grid.
   void runScan();
+
+  // Push the highlighted book's reader so Back returns to this viewer.
+  void openBook(const std::string& path);
 };

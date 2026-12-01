@@ -237,6 +237,7 @@ struct BackNavCallback {
 // - default: go to file browser
 // - with backShortToFileBrowser: go home
 // Short press (< GO_BACK_OR_HOME_MS):
+// - with a pushed parent beneath the reader: pop back to it
 // - default: go home
 // - with backShortToFileBrowser: go to file browser.
 inline bool handleBackNavigation(const MappedInputManager& mappedInput, ActivityManager& activityManager,
@@ -261,6 +262,12 @@ inline bool handleBackNavigation(const MappedInputManager& mappedInput, Activity
   if (!backTriggered) return false;
 
   const bool longPress = mappedInput.getHeldTime() >= GO_BACK_OR_HOME_MS;
+  // A reader opened on top of another activity (the series viewer) returns to it on short press.
+  // Long press keeps the FileBrowser/Home exit as the escape hatch.
+  if (!longPress && activityManager.hasParentActivity()) {
+    activityManager.popActivity();
+    return true;
+  }
   if (longPress != SETTINGS.backShortToFileBrowser) {
     activityManager.goToFileBrowser(filePath);
   } else {

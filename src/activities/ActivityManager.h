@@ -107,6 +107,10 @@ class ActivityManager {
   // Note: if popActivity() on last activity on the stack, we will goHome()
   void popActivity();
 
+  // True when the currentActivity was pushed over another activity, so popActivity() returns to it
+  // instead of going home.
+  bool hasParentActivity() const { return !stackActivities.empty(); }
+
   bool preventAutoSleep() const;
   bool requiresExclusiveStorageLoop() const;
   bool isReaderActivity() const;
