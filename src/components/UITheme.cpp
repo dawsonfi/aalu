@@ -15,6 +15,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/aalu/AaluTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
@@ -69,6 +70,17 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<Lyra3CoversTheme>();
       currentMetrics = &Lyra3CoversMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::AALU: {
+      auto theme = makeUniqueNoThrow<AaluTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: AALU theme");
+        return;
+      }
+      LOG_DBG("UI", "Using AALU theme");
+      currentTheme = std::move(theme);
+      currentMetrics = &AaluMetrics::values;
+      break;
+    }
   }
   metricsValid = false;
 }

@@ -19,6 +19,7 @@
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
 #include "util/PluginLocations.h"
+#include "util/ThemeMigration.h"
 
 namespace {
 
@@ -33,6 +34,12 @@ void copyToField(char* dest, const char* src, const size_t maxLen) {
 }
 
 }  // namespace
+
+// The legacy theme indices util/ThemeMigration.h maps are AALU's and upstream's
+// own, so the helper's numbers must track UI_THEME.
+static_assert(legacyTheme::RECENT6 == 3, "AALU's RECENT6 was index 3");
+static_assert(legacyTheme::COVER_GRID == CrossPointSettings::COVER_GRID, "upstream's Cover Grid is still index 4");
+static_assert(legacyTheme::AALU == CrossPointSettings::AALU, "AALU stays last in UI_THEME");
 
 void CrossPointSettings::validateFrontButtonMapping(CrossPointSettings& settings) {
   const uint8_t mapping[] = {settings.frontButtonBack, settings.frontButtonConfirm, settings.frontButtonLeft,
@@ -195,6 +202,27 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     }
   };
   forEachBaseSetting(visit);
+
+  // AALU stored its own theme vocabulary before this rebase; the generic loop
+  // above read `uiTheme` as if it were upstream's. See util/ThemeMigration.h.
+  const bool aaluWrittenSettings = doc["opdsServerUrl"].is<const char*>();
+  const auto storedUiTheme = doc["uiTheme"];
+  if (storedUiTheme.is<uint8_t>() && storedUiTheme.as<uint8_t>() <= legacyTheme::COVER_GRID) {
+    const uint8_t migrated = legacyTheme::migrateUiTheme(storedUiTheme.as<uint8_t>(), aaluWrittenSettings);
+    if (migrated != uiTheme) {
+      LOG_DBG("CPS", "Migrated uiTheme %u to %u", static_cast<unsigned>(uiTheme), static_cast<unsigned>(migrated));
+      uiTheme = migrated;
+      needsResave = true;
+    }
+  } else if (const auto storedHomeStyle = doc["homeStyle"]; storedHomeStyle.is<uint8_t>()) {
+    const uint8_t migrated = legacyTheme::migrateHomeStyle(storedHomeStyle.as<uint8_t>());
+    if (migrated != uiTheme) {
+      LOG_DBG("CPS", "Migrated homeStyle %u to uiTheme %u", static_cast<unsigned>(storedHomeStyle.as<uint8_t>()),
+              static_cast<unsigned>(migrated));
+      uiTheme = migrated;
+      needsResave = true;
+    }
+  }
 
   // Keep landscape swapping opt-in when loading older settings.
   if (doc["sideButtonFollowOrientation"].isNull()) {
