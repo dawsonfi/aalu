@@ -21,10 +21,10 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UiAppHelpers.h"
+#include "home/BookshelfActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
-#include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
@@ -315,9 +315,12 @@ void ActivityManager::goToFileBrowser(std::string path) {
 }
 
 void ActivityManager::goToLibrary() {
-  auto activity = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput);
+  // The home "Library" entry opens the AALU cover shelf. LibraryListActivity is
+  // deliberately left in the tree but unreferenced, as a fallback until the
+  // shelf is verified on hardware.
+  auto activity = makeUniqueNoThrow<BookshelfActivity>(renderer, mappedInput);
   if (!activity) {
-    LOG_ERR("ACT", "OOM: library activity");
+    LOG_ERR("ACT", "OOM: bookshelf activity");
     return;
   }
   replaceActivity(std::move(activity));
@@ -376,7 +379,7 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
     const auto& activityName = currentActivity->name;
     if (activityName == "FileBrowser") {
       initialMenuItem = HomeMenuItem::FILE_BROWSER;
-    } else if (activityName == "Library") {
+    } else if (activityName == "Library" || activityName == "Bookshelf") {
       initialMenuItem = HomeMenuItem::LIBRARY;
     } else if (activityName == "PluginCatalog") {
       initialMenuItem = HomeMenuItem::PLUGINS;

@@ -1,0 +1,34 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+class GfxRenderer;
+
+// Drawing shared by the cover shelf and its series drill-in.
+//
+// Upstream has no equivalent screen, so these tiles are painted with the
+// standard CrossPoint primitives (the cover bitmap, the theme brush, the UI
+// fonts) -- no AALU skin glyph or chrome is carried over. What is kept is
+// functional only: the cover thumbnail, the series stack count, and the
+// per-book reading-progress bar.
+namespace HomeRenderer {
+
+// Height at which shelf cover thumbnails are cached. The shelf and the series
+// viewer both render covers at this height, so both must pass it to
+// `BookshelfCache::scan` and `SeriesGrouping::discoverSeriesMembers` -- the
+// generated thumbs are only reused when the height matches.
+constexpr int kThumbnailCoverHeight = 210;
+
+// Draws a shelf tile: the cover thumbnail centred in the slot, plus a small
+// count badge in the top-right when the tile is a series stack (stackSize > 1).
+// A missing or unreadable thumbnail leaves the slot blank; the label below the
+// tile identifies the book either way.
+void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
+                   int stackSize);
+
+// Thin reading-progress bar inset at the bottom of a cover. `percent` is
+// clamped to [0,100]; pass <0 to draw nothing.
+void drawTileProgressBar(GfxRenderer& renderer, int coverX, int coverY, int coverW, int coverH, int8_t percent);
+
+}  // namespace HomeRenderer
