@@ -15,6 +15,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/aalu-flat/AaluFlatTheme.h"
 #include "components/themes/aalu/AaluTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
@@ -79,6 +80,17 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       LOG_DBG("UI", "Using AALU theme");
       currentTheme = std::move(theme);
       currentMetrics = &AaluMetrics::values;
+      break;
+    }
+    case CrossPointSettings::UI_THEME::AALU_FLAT: {
+      auto theme = makeUniqueNoThrow<AaluFlatTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: AALU Flat theme");
+        return;
+      }
+      LOG_DBG("UI", "Using AALU Flat theme");
+      currentTheme = std::move(theme);
+      currentMetrics = &AaluFlatMetrics::values;
       break;
     }
   }

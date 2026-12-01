@@ -39,7 +39,8 @@ void copyToField(char* dest, const char* src, const size_t maxLen) {
 // own, so the helper's numbers must track UI_THEME.
 static_assert(legacyTheme::RECENT6 == 3, "AALU's RECENT6 was index 3");
 static_assert(legacyTheme::COVER_GRID == CrossPointSettings::COVER_GRID, "upstream's Cover Grid is still index 4");
-static_assert(legacyTheme::AALU == CrossPointSettings::AALU, "AALU stays last in UI_THEME");
+static_assert(legacyTheme::AALU == CrossPointSettings::AALU, "AALU keeps index 5");
+static_assert(legacyTheme::AALU_FLAT == CrossPointSettings::AALU_FLAT, "AALU Flat is appended as index 6");
 
 void CrossPointSettings::validateFrontButtonMapping(CrossPointSettings& settings) {
   const uint8_t mapping[] = {settings.frontButtonBack, settings.frontButtonConfirm, settings.frontButtonLeft,

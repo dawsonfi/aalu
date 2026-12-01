@@ -17,6 +17,16 @@ TEST(ThemeMigration, UpstreamThemeIndicesKeepTheirMeaning) {
   }
 }
 
+TEST(ThemeMigration, AppendedAaluThemesKeepTheirStoredIndex) {
+  // AALU and AALU Flat sit above every legacy index, so a settings file that
+  // already names one is left alone.
+  for (const uint8_t stored : {legacyTheme::AALU, legacyTheme::AALU_FLAT}) {
+    for (const bool writtenByAalu : {false, true}) {
+      EXPECT_EQ(legacyTheme::migrateUiTheme(stored, writtenByAalu), stored);
+    }
+  }
+}
+
 TEST(ThemeMigration, AaluThemeIndicesKeepTheirMeaning) {
   // The three indices AALU shared with upstream keep their theme.
   EXPECT_EQ(legacyTheme::migrateUiTheme(0, /*writtenByAalu=*/true), 0);
@@ -32,12 +42,13 @@ TEST(ThemeMigration, StoredThreeIsRecent6OnAnAaluDevice) {
   EXPECT_EQ(legacyTheme::migrateUiTheme(legacyTheme::RECENT6, /*writtenByAalu=*/false), 3);
 }
 
-TEST(ThemeMigration, AaluHomeStyleLandsOnTheAaluTheme) {
+TEST(ThemeMigration, AaluHomeStyleLandsOnItsOwnTheme) {
   // AALU's homeStyle picked between its redesigned home (Flat) and its
-  // carousel; neither is a theme yet, so both keep the AALU skin.
+  // carousel. The flat home is re-ported as its own theme; the carousel is not
+  // yet, so it keeps the AALU skin.
   constexpr uint8_t HOME_FLAT = 0;
   constexpr uint8_t HOME_CAROUSEL = 1;
 
-  EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_FLAT), legacyTheme::AALU);
+  EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_FLAT), legacyTheme::AALU_FLAT);
   EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_CAROUSEL), legacyTheme::AALU);
 }
