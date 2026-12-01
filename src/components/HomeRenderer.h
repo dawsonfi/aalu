@@ -27,10 +27,11 @@ constexpr int kThumbnailCoverHeight = 210;
 // this rather than persisting the string.
 std::string coverThumbPath(const std::string& bookPath, int height);
 
-// Draws a shelf tile: the cover thumbnail centred in the slot, plus a small
-// count badge in the top-right when the tile is a series stack (stackSize > 1).
-// A missing or unreadable thumbnail leaves the slot blank; the label below the
-// tile identifies the book either way.
+// Draws a shelf tile: the cover thumbnail centred in the slot, with offset
+// "ghost" covers layered behind it and a small count badge in the top-right
+// when the tile is a series stack (stackSize > 1). A missing or unreadable
+// thumbnail leaves the slot blank; the label below the tile identifies the book
+// either way.
 void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
                    int stackSize);
 

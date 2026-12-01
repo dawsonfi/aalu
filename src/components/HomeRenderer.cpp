@@ -7,11 +7,30 @@
 #include <HalStorage.h>
 #include <Xtc.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #include "fontIds.h"
 
 namespace {
+
+constexpr int kCoverCornerRadius = 6;
+
+// Draws 0..2 "ghost" covers back-up-right of the primary cover so a series
+// stack reads as a pile at a glance (a count badge alone makes you read the
+// number). Each ghost is drawn before the front cover, which paints over its
+// inner edge, so the books look layered. On a 1-bit panel each ghost is a
+// white-filled, single-pixel rounded border -- a clean silhouette.
+void drawBackStack(GfxRenderer& renderer, int x, int y, int width, int height, int depth) {
+  if (depth <= 0) return;
+  if (depth > 2) depth = 2;
+  for (int g = depth; g >= 1; --g) {
+    const int gx = x + 4 * g;
+    const int gy = y - 4 * g;
+    renderer.fillRoundedRect(gx, gy, width, height, kCoverCornerRadius, Color::White);
+    renderer.drawRoundedRect(gx, gy, width, height, 1, kCoverCornerRadius, true);
+  }
+}
 
 // Small rounded badge with a book count, anchored to the cover's top-right.
 void drawCountBadge(const GfxRenderer& renderer, int coverX, int coverY, int coverW, int count) {
@@ -41,6 +60,11 @@ std::string coverThumbPath(const std::string& bookPath, int height) {
 
 void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
                    int stackSize) {
+  const int ghostDepth = stackSize > 1 ? std::min(2, stackSize - 1) : 0;
+  if (ghostDepth > 0) {
+    drawBackStack(renderer, x, y, width, height, ghostDepth);
+  }
+
   if (!thumbPath.empty()) {
     HalFile file;
     if (Storage.openFileForRead("BSH", thumbPath, file)) {
