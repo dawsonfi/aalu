@@ -84,21 +84,6 @@ menu() {
     return
   fi
 
-  if [ -t 0 ] && command -v dialog >/dev/null 2>&1; then
-    items=""
-    n=1
-    while IFS="$(printf '\t')" read -r name description; do
-      items="$items $n $description"
-      n=$((n + 1))
-    done <<EOF
-$(list)
-EOF
-    # shellcheck disable=SC2086
-    picked=$(dialog --stdout --menu "Simulator device" 0 0 0 $items) || exit 1
-    list | sed -n "${picked}p" | cut -f1
-    return
-  fi
-
   n=1
   while IFS="$(printf '\t')" read -r name description; do
     printf '%2d) %-24s %s\n' "$n" "$name" "$description"
