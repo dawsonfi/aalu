@@ -262,8 +262,6 @@ inline bool handleBackNavigation(const MappedInputManager& mappedInput, Activity
   if (!backTriggered) return false;
 
   const bool longPress = mappedInput.getHeldTime() >= GO_BACK_OR_HOME_MS;
-  // A reader opened on top of another activity (the series viewer) returns to it on short press.
-  // Long press keeps the FileBrowser/Home exit as the escape hatch.
   if (!longPress && activityManager.hasParentActivity()) {
     activityManager.popActivity();
     return true;
