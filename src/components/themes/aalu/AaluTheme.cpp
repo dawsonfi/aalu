@@ -15,8 +15,7 @@ constexpr int topSideHintButtonY = 345;
 
 // AALU's sub-headers use the small label font and a rule across the whole band,
 // unlike the Classic header.
-void AaluTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
-                              const char* rightLabel) const {
+void AaluTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
   const int contentWidth = std::max(0, rect.width - AaluMetrics::values.contentSidePadding * 2);
 
   int labelWidth = contentWidth;
