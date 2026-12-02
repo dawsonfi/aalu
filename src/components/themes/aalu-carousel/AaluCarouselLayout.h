@@ -46,12 +46,12 @@ struct Geometry {
   int centerWidth = 0;
   int centerHeight = 0;
   int sideWidth = 0;
-  int sideBoxY = 0;       // top of a side slot's bbox (tallest keystone column, centred on the flow)
+  int sideBoxY = 0;  // top of a side slot's bbox (tallest keystone column, centred on the flow)
   int sideBoxHeight = 0;
-  int innerHeight = 0;    // near slot's inner edge height
-  int outerHeight = 0;    // near slot's outer edge height
-  int nearOverlap = 0;    // how far a near slot tucks under the centre cover
-  int farStep = 0;        // far slot's extra offset past its near slot
+  int innerHeight = 0;  // near slot's inner edge height
+  int outerHeight = 0;  // near slot's outer edge height
+  int nearOverlap = 0;  // how far a near slot tucks under the centre cover
+  int farStep = 0;      // far slot's extra offset past its near slot
   int titleY = 0;
   int titleWidth = 0;
 };
@@ -121,7 +121,11 @@ inline SlotBox slotBox(const Geometry& g, const int offset) {
   const int x = offset <= -2 ? nearX - g.farStep : (offset >= 2 ? nearX + g.farStep : nearX);
   // The left covers rise toward their outer edge, the right covers toward
   // theirs, so the flow reads as one hill with the centre cover on top.
-  return SlotBox{x, g.sideBoxY, g.sideWidth, g.sideBoxHeight, left ? g.innerHeight : g.outerHeight,
+  return SlotBox{x,
+                 g.sideBoxY,
+                 g.sideWidth,
+                 g.sideBoxHeight,
+                 left ? g.innerHeight : g.outerHeight,
                  left ? g.outerHeight : g.innerHeight};
 }
 

@@ -100,7 +100,7 @@ void drawCenterCover(GfxRenderer& renderer, const Rect& cover, const RecentBook&
 void drawTitle(GfxRenderer& renderer, const Rect& content, const Geometry& g, const RecentBook& book) {
   if (book.title.empty() || g.titleWidth <= 0) return;
   const std::vector<std::string> lines = renderer.wrappedText(UI_12_FONT_ID, book.title.c_str(), g.titleWidth,
-                                                            AaluCarouselLayout::kTitleLines, EpdFontFamily::BOLD);
+                                                              AaluCarouselLayout::kTitleLines, EpdFontFamily::BOLD);
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   int y = content.y + g.titleY;
   for (const auto& line : lines) {
@@ -114,8 +114,8 @@ void drawTitle(GfxRenderer& renderer, const Rect& content, const Geometry& g, co
 void drawEmpty(const GfxRenderer& renderer, const Rect& content, const Geometry& g) {
   const Rect band{content.x + AaluHomeLayout::kRuleInset, content.y + g.centerY,
                   content.width - 2 * AaluHomeLayout::kRuleInset,
-                  g.centerHeight + AaluCarouselLayout::kTitleGapTop + AaluCarouselLayout::kTitleLines *
-                                                                         renderer.getLineHeight(UI_12_FONT_ID)};
+                  g.centerHeight + AaluCarouselLayout::kTitleGapTop +
+                      AaluCarouselLayout::kTitleLines * renderer.getLineHeight(UI_12_FONT_ID)};
   if (band.width <= 0 || band.height <= 0) return;
   renderer.drawRect(band.x, band.y, band.width, band.height, true);
 
@@ -154,8 +154,7 @@ Rect AaluCarouselTheme::carouselHomeCoverBand(const Rect& content, const GfxRend
   return Rect{content.x, content.y + top, content.width, bottom - top};
 }
 
-Rect AaluCarouselTheme::carouselHomeSlotRect(const Rect& content, const int offset,
-                                            const GfxRenderer& renderer) const {
+Rect AaluCarouselTheme::carouselHomeSlotRect(const Rect& content, const int offset, const GfxRenderer& renderer) const {
   const Geometry g = geometryFor(content, renderer);
   if (!g.visible) return Rect{};
   return rectOf(content, AaluCarouselLayout::slotBox(g, offset));
