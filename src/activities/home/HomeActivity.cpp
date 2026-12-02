@@ -621,9 +621,11 @@ void HomeActivity::render(RenderLock&&) {
   // homeTopPadding, so the height must shrink by topPadding or the band (and a
   // centered title, e.g. RoundedRaff's book title) sinks into the tile.
   // Home is the stack root: no back button in its header.
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding},
+  const Rect headerBand{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding};
+  GUI.drawHeader(renderer, headerBand,
                  metrics.homeContinueReadingInMenu && !recentBooks.empty() ? recentBooks[0].title.c_str() : nullptr,
                  nullptr, false);
+  GUI.drawHomeBrand(renderer, headerBand);
 
   // Record the tile rect so storeCoverBuffer (called from the theme) knows
   // which sub-region of the framebuffer to snapshot. ~16 KB in Portrait
@@ -948,8 +950,9 @@ void HomeActivity::renderFlat() {
   }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
 
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
-                 nullptr, false);
+  const Rect headerBand{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding};
+  GUI.drawHeader(renderer, headerBand, nullptr, nullptr, false);
+  GUI.drawHomeBrand(renderer, headerBand);
 
   // Record the band before the theme paints into it: storeCoverBuffer()
   // snapshots exactly this region.
@@ -1175,8 +1178,9 @@ void HomeActivity::renderCarousel() {
   }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
 
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
-                 nullptr, false);
+  const Rect headerBand{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding};
+  GUI.drawHeader(renderer, headerBand, nullptr, nullptr, false);
+  GUI.drawHomeBrand(renderer, headerBand);
 
   // Record the band before the theme paints into it: storeCoverBuffer()
   // snapshots exactly this region.

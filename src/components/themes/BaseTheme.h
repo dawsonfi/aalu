@@ -281,6 +281,10 @@ class BaseTheme {
   // screens that own their stack bottom pass backButton = false.
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                           bool backButton = true) const;
+  // Home only: the AALU wordmark in the centre of the home's status strip,
+  // between the clock and the battery. Called with the same rect the caller
+  // passed to drawHeader.
+  void drawHomeBrand(const GfxRenderer& renderer, Rect rect) const;
   // Fill the battery/clock status chrome (settings + theme metrics) into
   // header props, so FUI-native screens drawing their own interactive header
   // carry the same band as drawHeader. Status text is styled with the

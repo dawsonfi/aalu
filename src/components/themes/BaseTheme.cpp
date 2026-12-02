@@ -507,6 +507,16 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   fui::header(ui.frame, band, props);
 }
 
+void BaseTheme::drawHomeBrand(const GfxRenderer& renderer, Rect rect) const {
+  // The home band is shorter than headerHeight, so it is the shared status
+  // strip itself: clock on the left, battery on the right, centre free. A line
+  // box centred on that strip lands level with the battery label, whose glyph
+  // centres on the same strip.
+  const int stripTop = rect.y + headerBandTopShift();
+  const int y = stripTop + (HEADER_STATUS_HEIGHT - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
+  renderer.drawCenteredText(SMALL_FONT_ID, y, tr(STR_AALU), /*black=*/true, EpdFontFamily::BOLD);
+}
+
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
   constexpr int labelGap = 10;
   const int contentWidth = std::max(0, rect.width - BaseMetrics::values.contentSidePadding * 2);

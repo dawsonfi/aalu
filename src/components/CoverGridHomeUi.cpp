@@ -159,7 +159,9 @@ void CoverGridHomeUi::drawHeaderBand() {
   // pushed screen's header: the battery/clock hold one position across the
   // whole UI, and the grid is widened to meet them (see the hInset above).
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight}, nullptr);
+  const Rect band{0, metrics.topPadding, renderer.getScreenWidth(), metrics.batteryBarHeight};
+  GUI.drawHeader(renderer, band, nullptr);
+  GUI.drawHomeBrand(renderer, band);
 }
 
 void CoverGridHomeUi::drawEmpty(UiScreen& screen) {
