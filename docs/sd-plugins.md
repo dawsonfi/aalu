@@ -218,7 +218,7 @@ download filename/username/password; and sidecar path/body.
 | `{token}` | contents of the token file at `token.path` | template fields |
 | `{cfg.KEY}` | value of `KEY` in the flat JSON config file at `config.file` | template fields |
 | `{firmware_family}` | stable firmware family (`crosspoint` on stock CrossPoint) | template fields |
-| `{firmware_version}` | current `CROSSPOINT_VERSION` value | template fields |
+| `{firmware_version}` | current `AALU_VERSION` value | template fields |
 | `{plugin_api}` | numeric plugin API level | template fields |
 | `{plugin_capabilities}` | comma-separated advertised capability names | template fields |
 | `{page}` | current 1-based page | browse |
