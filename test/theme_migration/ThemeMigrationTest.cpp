@@ -17,13 +17,32 @@ TEST(ThemeMigration, UpstreamThemeIndicesKeepTheirMeaning) {
   }
 }
 
-TEST(ThemeMigration, AppendedAaluThemesKeepTheirStoredIndex) {
-  // AALU, AALU Flat and AALU Carousel sit above every legacy index, so a
-  // settings file that already names one is left alone.
-  for (const uint8_t stored : {legacyTheme::AALU, legacyTheme::AALU_FLAT, legacyTheme::AALU_CAROUSEL}) {
+TEST(ThemeMigration, CurrentAaluThemesKeepTheirStoredIndex) {
+  // AALU and AALU Carousel sit above every legacy index, so a settings file
+  // that already names one is left alone.
+  for (const uint8_t stored : {legacyTheme::AALU, legacyTheme::AALU_CAROUSEL}) {
     for (const bool writtenByAalu : {false, true}) {
       EXPECT_EQ(legacyTheme::migrateUiTheme(stored, writtenByAalu), stored);
     }
+  }
+}
+
+TEST(ThemeMigration, RetiredAaluFlatIndexIsLeftAlone) {
+  // Index 6 was AALU Flat; the carousel was moved down onto it, so a stored 6
+  // is a carousel file and must not be read back as AALU — the picker writes 6
+  // for the carousel, and remapping it here would undo that on the next boot.
+  constexpr uint8_t STORED_AALU_FLAT = legacyTheme::AALU_FLAT;
+  EXPECT_EQ(STORED_AALU_FLAT, legacyTheme::AALU_CAROUSEL);
+  for (const bool writtenByAalu : {false, true}) {
+    EXPECT_EQ(legacyTheme::migrateUiTheme(STORED_AALU_FLAT, writtenByAalu), legacyTheme::AALU_CAROUSEL);
+  }
+}
+
+TEST(ThemeMigration, StoredSevenIsTheCarousel) {
+  // 7 was the carousel's index before it moved onto the retired 6, so both
+  // values have to select the same theme.
+  for (const bool writtenByAalu : {false, true}) {
+    EXPECT_EQ(legacyTheme::migrateUiTheme(legacyTheme::LEGACY_CAROUSEL, writtenByAalu), legacyTheme::AALU_CAROUSEL);
   }
 }
 
@@ -35,9 +54,9 @@ TEST(ThemeMigration, AaluThemeIndicesKeepTheirMeaning) {
 }
 
 TEST(ThemeMigration, StoredThreeIsRecent6OnAnAaluDevice) {
-  // AALU's RECENT6 and upstream's ROUNDEDRAFF are both stored as 3; the AALU
-  // theme (skin plus upstream's Classic home) is what a migrated device gets
-  // until a Recent 6 theme is re-ported.
+  // AALU's RECENT6 and upstream's ROUNDEDRAFF are both stored as 3; AALU's skin
+  // (now the flat home) is what a migrated device gets until a Recent 6 theme
+  // is re-ported.
   EXPECT_EQ(legacyTheme::migrateUiTheme(legacyTheme::RECENT6, /*writtenByAalu=*/true), legacyTheme::AALU);
   EXPECT_EQ(legacyTheme::migrateUiTheme(legacyTheme::RECENT6, /*writtenByAalu=*/false), 3);
 }
@@ -48,6 +67,6 @@ TEST(ThemeMigration, AaluHomeStyleLandsOnItsOwnTheme) {
   constexpr uint8_t HOME_FLAT = 0;
   constexpr uint8_t HOME_CAROUSEL = 1;
 
-  EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_FLAT), legacyTheme::AALU_FLAT);
+  EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_FLAT), legacyTheme::AALU);
   EXPECT_EQ(legacyTheme::migrateHomeStyle(HOME_CAROUSEL), legacyTheme::AALU_CAROUSEL);
 }

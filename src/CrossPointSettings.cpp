@@ -40,8 +40,10 @@ void copyToField(char* dest, const char* src, const size_t maxLen) {
 static_assert(legacyTheme::RECENT6 == 3, "AALU's RECENT6 was index 3");
 static_assert(legacyTheme::COVER_GRID == CrossPointSettings::COVER_GRID, "upstream's Cover Grid is still index 4");
 static_assert(legacyTheme::AALU == CrossPointSettings::AALU, "AALU keeps index 5");
-static_assert(legacyTheme::AALU_FLAT == CrossPointSettings::AALU_FLAT, "AALU Flat is appended as index 6");
-static_assert(legacyTheme::AALU_CAROUSEL == CrossPointSettings::AALU_CAROUSEL, "AALU Carousel is appended as index 7");
+static_assert(legacyTheme::AALU_CAROUSEL == CrossPointSettings::AALU_CAROUSEL, "AALU Carousel took index 6");
+static_assert(legacyTheme::AALU_FLAT == CrossPointSettings::AALU_CAROUSEL,
+              "AALU Flat's retired index is the carousel's");
+static_assert(legacyTheme::LEGACY_CAROUSEL == 7, "AALU Carousel was index 7 before the move");
 
 void CrossPointSettings::validateFrontButtonMapping(CrossPointSettings& settings) {
   const uint8_t mapping[] = {settings.frontButtonBack, settings.frontButtonConfirm, settings.frontButtonLeft,
@@ -191,7 +193,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       const uint8_t fieldDefault = s.*(info.valuePtr);  // struct-initializer default, read before we overwrite it
       uint8_t v = doc[info.key] | fieldDefault;
       if (info.type == SettingType::ENUM) {
-        v = clamp(v, (uint8_t)info.enumLabels().size(), fieldDefault);
+        // The theme vocabulary reached index 7 (the carousel, before it moved
+        // down onto index 6). The migration below maps that, so the label
+        // table's size cannot be its bound — it would discard the byte first.
+        const uint8_t maxVal = info.valuePtr == &CrossPointSettings::uiTheme
+                                   ? (uint8_t)(legacyTheme::LEGACY_CAROUSEL + 1)
+                                   : (uint8_t)info.enumLabels().size();
+        v = clamp(v, maxVal, fieldDefault);
       } else if (info.type == SettingType::TOGGLE) {
         v = clamp(v, (uint8_t)2, fieldDefault);
       } else if (info.type == SettingType::VALUE) {
@@ -209,7 +217,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   // above read `uiTheme` as if it were upstream's. See util/ThemeMigration.h.
   const bool aaluWrittenSettings = doc["opdsServerUrl"].is<const char*>();
   const auto storedUiTheme = doc["uiTheme"];
-  if (storedUiTheme.is<uint8_t>() && storedUiTheme.as<uint8_t>() <= legacyTheme::COVER_GRID) {
+  if (storedUiTheme.is<uint8_t>() && storedUiTheme.as<uint8_t>() <= legacyTheme::LEGACY_CAROUSEL) {
     const uint8_t migrated = legacyTheme::migrateUiTheme(storedUiTheme.as<uint8_t>(), aaluWrittenSettings);
     if (migrated != uiTheme) {
       LOG_DBG("CPS", "Migrated uiTheme %u to %u", static_cast<unsigned>(uiTheme), static_cast<unsigned>(migrated));

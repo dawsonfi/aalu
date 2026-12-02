@@ -283,10 +283,9 @@ inline SettingInfo buildDoublePowerButtonSetting() {
 // the middle: Cover Grid stays listed on boards without PSRAM, where
 // UITheme::setTheme falls back to Lyra for it.
 inline std::vector<StrId> homeThemeValues() {
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
-                                     StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
-                                     StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_AALU,
-                                     StrId::STR_THEME_AALU_FLAT,     StrId::STR_THEME_AALU_CAROUSEL};
+  static constexpr StrId VALUES[] = {
+      StrId::STR_THEME_CLASSIC,    StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
+      StrId::STR_THEME_COVER_GRID, StrId::STR_THEME_AALU, StrId::STR_THEME_AALU_CAROUSEL};
   return {VALUES, VALUES + std::size(VALUES)};
 }
 

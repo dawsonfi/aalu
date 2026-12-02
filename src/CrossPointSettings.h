@@ -208,7 +208,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
 
   // UI Theme. The AALU themes are appended so upstream's indices keep their
   // meaning in a saved file; see util/ThemeMigration.h for the values that
-  // collide.
+  // collide and for the retired index the carousel moved down onto.
   enum UI_THEME {
     CLASSIC = 0,
     LYRA = 1,
@@ -216,8 +216,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     ROUNDEDRAFF = 3,
     COVER_GRID = 4,
     AALU = 5,
-    AALU_FLAT = 6,
-    AALU_CAROUSEL = 7
+    AALU_CAROUSEL = 6
   };
 
   // Image rendering in EPUB reader. IMAGES_DISPLAY_BW lays images out like
