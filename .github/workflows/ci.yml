@@ -83,6 +83,12 @@ jobs:
             rm -f "${PKG}"
           fi
 
+      - name: Verify cppcheck include set
+        # `pio check` gets the project's include roots from the generated idedata.json,
+        # which is not reproducible across machines; platformio.ini's check_flags pins
+        # them. Fail here, loudly, rather than letting cppcheck analyse a degraded set.
+        run: python3 scripts/check_cppcheck_includes.py
+
       - name: Run cppcheck
         run: pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 
