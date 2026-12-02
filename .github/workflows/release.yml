@@ -1,66 +1,89 @@
-name: Compile Release
+name: Release
 
-# Build and attach firmware only after a release is published. The release tag
-# supplies both the source revision and the version in each asset name.
+# The version bump is the release trigger: CI on master goes green, this workflow
+# notices that [aalu] version has no tag yet, builds one firmware per device, and
+# creates v<version> with the assets attached. Nothing here reads a release that
+# someone else published, so the tag has to come from platformio.ini.
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["CI (build)"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  check-version:
+    # workflow_run also fires for failed CI; workflow_dispatch always runs.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      should_release: ${{ steps.check.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Detect version bump
+        id: check
+        run: |
+          # Read [aalu]'s version by section, not the first "version =" line in the
+          # file: [crosspoint] carries upstream's version, and whichever section is
+          # written first wins an unscoped grep.
+          version="$(awk '/^\[aalu\]/{found=1; next} /^\[/{found=0} found && /^version[[:space:]]*=/{print $NF; exit}' platformio.ini)"
+
+          if [ -z "$version" ]; then
+            echo "No version in [aalu] — not releasing"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+            echo "Tag v$version already exists — release already published, skipping"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "No tag v$version yet — releasing"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+
   build-release:
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - release_env: gh_release
-            rc_env: gh_release_rc
             device: x3-x4
           - release_env: sticky-gh_release
-            rc_env: sticky-gh_release_rc
             device: sticky
           - release_env: x4pro-gh_release
-            rc_env: x4pro-gh_release_rc
             device: x4pro
           - release_env: x4c-gh_release
-            rc_env: x4c-gh_release_rc
             device: x4c
           - release_env: papermono-gh_release
-            rc_env: papermono-gh_release_rc
             device: papermono
           - release_env: metalio_eink4-gh_release
-            rc_env: metalio_eink4-gh_release_rc
             device: metalio_eink4
           - release_env: eego_a4-gh_release
-            rc_env: eego_a4-gh_release_rc
             device: eego_a4
           - release_env: picco-gh_release
-            rc_env: picco-gh_release_rc
             device: picco
           - release_env: onepage-gh_release
-            rc_env: onepage-gh_release_rc
             device: onepage
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: master
           submodules: recursive
-
-      - name: Validate release version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="${RELEASE_TAG#v}"
-          configured_version="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
-          if [ "${{ github.event.release.prerelease }}" = "true" ]; then
-            test "$version" = "${configured_version}rc"
-          else
-            test "$version" = "$configured_version"
-          fi
 
       - uses: actions/setup-python@v6
         with:
@@ -85,7 +108,7 @@ jobs:
 
       - name: Pin pioarduino core inside the platform penv
         env:
-          PIO_ENV: ${{ github.event.release.prerelease && matrix.rc_env || matrix.release_env }}
+          PIO_ENV: ${{ matrix.release_env }}
         run: |
           set -euo pipefail
           # Envs with custom_sdkconfig run a nested `pio run` from
@@ -95,9 +118,9 @@ jobs:
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
-      - name: Build CrossPoint
+      - name: Build AALU
         env:
-          PIO_ENV: ${{ github.event.release.prerelease && matrix.rc_env || matrix.release_env }}
+          PIO_ENV: ${{ matrix.release_env }}
           # Enrollment gate for the LCP service: official releases carry this
           # key, self-builds do not (and lose only LCP). Rotate per release by
           # updating the repo secret; retire old values in the service's
@@ -107,23 +130,21 @@ jobs:
           if [ -n "$FREEINK_LCP_RELEASE_KEY" ]; then
             export PLATFORMIO_BUILD_FLAGS="-DFREEINK_LCP_RELEASE_KEY=\\\"$FREEINK_LCP_RELEASE_KEY\\\""
           fi
-          CROSSPOINT_RC_HASH="$(git rev-parse --short=7 HEAD)" pio run -e "$PIO_ENV" -j1
+          pio run -e "$PIO_ENV" -j1
 
       - name: Prepare firmware asset
         id: asset
         env:
-          PIO_ENV: ${{ github.event.release.prerelease && matrix.rc_env || matrix.release_env }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PIO_ENV: ${{ matrix.release_env }}
         run: |
-          version="${RELEASE_TAG#v}"
-          asset="crosspoint-${version}-${{ matrix.device }}.bin"
+          asset="aalu-${{ needs.check-version.outputs.version }}-${{ matrix.device }}.bin"
           cp ".pio/build/${PIO_ENV}/firmware.bin" "$asset"
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Prepare license asset
         if: matrix.device == 'x3-x4'
         env:
-          PIO_ENV: ${{ github.event.release.prerelease && matrix.rc_env || matrix.release_env }}
+          PIO_ENV: ${{ matrix.release_env }}
         run: python3 scripts/build_release_license.py --env "$PIO_ENV" --output dist/LICENSE
 
       - name: Stage license asset
@@ -145,16 +166,21 @@ jobs:
           compression-level: 0
 
   publish-release:
-    needs: build-release
+    needs: [check-version, build-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master
+          fetch-depth: 0
+
       - name: Download firmware assets
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: crosspoint-*.bin
+          pattern: aalu-*.bin
           merge-multiple: true
 
       - name: Download license asset
@@ -163,16 +189,48 @@ jobs:
           name: release-license
           path: dist
 
-      - name: Attach firmware assets
+      - name: Verify release assets
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ needs.check-version.outputs.version }}
         run: |
-          version="${RELEASE_TAG#v}"
           for device in x3-x4 sticky x4pro x4c papermono metalio_eink4 eego_a4 picco onepage; do
-            test -f "dist/crosspoint-${version}-${device}.bin"
+            test -f "dist/aalu-${VERSION}-${device}.bin"
           done
-          test "$(find dist -maxdepth 1 -type f -name 'crosspoint-*.bin' | wc -l)" -eq 9
+          test "$(find dist -maxdepth 1 -type f -name 'aalu-*.bin' | wc -l)" -eq 9
           test -s dist/LICENSE
-          gh release upload "$RELEASE_TAG" dist/crosspoint-*.bin dist/LICENSE \
-            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Generate release notes
+        run: |
+          prev_tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          range=""
+          if [ -n "$prev_tag" ]; then
+            range="$prev_tag..HEAD"
+            echo "Changelog range: $range"
+          else
+            echo "No previous tag found; using full history"
+          fi
+          subjects=$(git log $range --first-parent --no-merges --pretty=format:'%s')
+          feats=$(echo "$subjects" | grep -E '^feat(\(.+\))?!?:' | sed -E 's/^feat(\(.+\))?!?: *//; s/^/- /' || true)
+          fixes=$(echo "$subjects" | grep -E '^fix(\(.+\))?!?:' | sed -E 's/^fix(\(.+\))?!?: *//; s/^/- /' || true)
+          others=$(echo "$subjects" | grep -vE '^(feat|fix)(\(.+\))?!?:' | sed -E 's/^/- /' || true)
+          {
+            echo "## What's changed"
+            echo ""
+            if [ -n "$feats" ]; then printf '### Features\n%s\n\n' "$feats"; fi
+            if [ -n "$fixes" ]; then printf '### Fixes\n%s\n\n' "$fixes"; fi
+            if [ -n "$others" ]; then printf '### Other\n%s\n\n' "$others"; fi
+          } > RELEASE_NOTES.md
+          echo "----- RELEASE_NOTES.md -----"
+          cat RELEASE_NOTES.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.check-version.outputs.version }}
+          name: AALU v${{ needs.check-version.outputs.version }}
+          target_commitish: master
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
+          files: |
+            dist/aalu-*.bin
+            dist/LICENSE

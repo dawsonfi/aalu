@@ -2,7 +2,7 @@ name: CI (build)
 
 on:
   push:
-    branches: [develop]
+    branches: [master]
   pull_request:
 
 permissions:
@@ -93,7 +93,7 @@ jobs:
       fail-fast: false
       matrix:
         # Short board-specific names keep pull-request artifacts easy to identify.
-        # The release workflow applies the published crosspoint-<version>-<device>.bin names.
+        # The release workflow applies the published aalu-<version>-<device>.bin names.
         include:
           - env: default
             asset: firmware.bin
