@@ -1,10 +1,10 @@
-#include "network/OtaReleaseAsset.h"
-
 #include <ReleaseJsonParser.h>
 #include <gtest/gtest.h>
 
 #include <cstring>
 #include <string>
+
+#include "network/OtaReleaseAsset.h"
 
 namespace {
 
@@ -70,9 +70,7 @@ TEST(OtaReleaseAsset, SelectsTheRightAssetPerBoard) {
   EXPECT_EQ(pick("v4.0.0", "onepage"), "https://dl/onepage");
 }
 
-TEST(OtaReleaseAsset, SelectsNothingForABoardTheReleaseDoesNotPublish) {
-  EXPECT_EQ(pick("v4.0.0", "m5paper"), "-");
-}
+TEST(OtaReleaseAsset, SelectsNothingForABoardTheReleaseDoesNotPublish) { EXPECT_EQ(pick("v4.0.0", "m5paper"), "-"); }
 
 TEST(OtaReleaseAsset, DoesNotFallBackToAStaleVersionOfAnotherBoard) {
   ReleaseJsonParser parser;
@@ -104,8 +102,6 @@ TEST(OtaReleaseTag, RejectsTagsAndVersionsWithoutThreeSegments) {
   EXPECT_FALSE(ota_release::isNewerTag("", "3.3.0"));
 }
 
-TEST(OtaReleaseTag, OffersTheReleaseOverTheRcItPrecedes) {
-  EXPECT_TRUE(ota_release::isNewerTag("v3.3.0", "3.3.0-rc"));
-}
+TEST(OtaReleaseTag, OffersTheReleaseOverTheRcItPrecedes) { EXPECT_TRUE(ota_release::isNewerTag("v3.3.0", "3.3.0-rc")); }
 
 }  // namespace
