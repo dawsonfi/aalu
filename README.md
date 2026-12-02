@@ -133,17 +133,12 @@ USB port or browser before assuming the device is locked. Only reach for the unl
 ### Web installer (recommended)
 
 1. Connect your device to your computer via USB-C and wake/unlock the device
-2. Go to https://crosspointreader.com/#flash-tools, select your device (X3, X4, Xteink X4Pro, Seeed reTerminal Sticky, or M5PaperMono), and choose an official CrossPoint release.
-
-### Web installer (specific version)
-
-1. Connect your device to your computer via USB-C and wake/unlock the device
 2. Download the firmware file for your device from [Releases](https://github.com/dawsonfi/aalu/releases), or compile yourself.
-3. Go to https://crosspointreader.com/#flash-tools, select your device, click "Custom .bin" and upload the firmware file.
+3. Go to https://crosspointreader.com/#flash-tools, select your device (X3, X4, Xteink X4Pro, Seeed reTerminal Sticky, or M5PaperMono), click "Custom .bin", and upload the firmware file you downloaded.
 
-### Revert to Official Firmware
+### Revert to official CrossPoint firmware
 
-To revert to the official firmware, you can also flash the latest official firmware using https://crosspointreader.com/#flash-tools.
+To go back to upstream's firmware, use the same flasher and choose the latest official CrossPoint release instead: https://crosspointreader.com/#flash-tools.
 
 ### Command line
 
