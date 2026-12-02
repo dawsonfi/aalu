@@ -5,8 +5,9 @@
 
 // Geometry of the AALU Carousel home: a five-cover flow whose centre cover is
 // full size and whose two near and two far covers are keystoned down at their
-// inner edge, with the selected book's title beneath the flow. The panel's
-// bottom carries the shared horizontal menu band (AaluHomeLayout).
+// inner edge, with the selected book's title beneath the flow and, below that,
+// either the selected book's description or the row of further recents. The
+// panel's bottom carries the shared horizontal menu band (AaluHomeLayout).
 //
 // Every number is derived here so the theme's drawing and HomeActivity's touch
 // bands come from one place, and so the layout can be checked on the host
@@ -24,13 +25,19 @@ constexpr int kMinCoverHeight = 60;
 // The row of further recents below the title: the recents the flow does not
 // show, up to a row of three, on the home's shared three-column grid
 // (AaluHomeLayout). It fills the band the flow's width-capped cover leaves
-// unused; it is absent when the flow already shows every recent, or when no
-// cover of at least kMinRowCoverHeight fits beneath the title.
+// unused; it is absent when the flow already shows every recent, when the
+// selected book's description takes the band instead, or when no cover of at
+// least kMinRowCoverHeight fits beneath the title.
 constexpr int kRowSlots = AaluHomeLayout::kRowColumns;
 constexpr int kRowGapTop = 10;     // title bottom to the row's top
 constexpr int kRowTitleGap = 6;    // cover to title label
 constexpr int kRowTitleLines = 2;  // title label wraps to at most two lines
 constexpr int kMinRowCoverHeight = 48;
+
+// The band's other tenant: the selected book's description, in the small font,
+// left-aligned on the title's side padding. It needs this many lines of room to
+// be worth taking the band from the row.
+constexpr int kMinDescriptionLines = 2;
 
 // Cover thumbnails are generated 0.6 * height wide, so the centre slot takes the
 // same aspect and the thumbnail fills it exactly.
@@ -71,6 +78,12 @@ struct Geometry {
   int rowCoverHeight = 0;
   int rowCoverWidth = 0;
   int rowHeight = 0;  // cover + title gap + title lines
+  // The description, when the selected book has one: it takes the band in the
+  // row's place, so the two are never both visible.
+  bool descriptionVisible = false;
+  int descriptionY = 0;
+  int descriptionHeight = 0;
+  int descriptionWidth = 0;
 };
 
 // Top of the menu band, relative to the content area, on a panel whose content
@@ -80,11 +93,13 @@ inline int menuTop(const int contentHeight, const int buttonHintsHeight) {
 }
 
 // `recentCount` is the raw recents the home loaded: the row is absent when the
-// flow already shows them all (kVisibleCovers or fewer). `rowLineHeight` is the
-// small font's line height, so the row's title slot is measured from the font.
+// flow already shows them all (kVisibleCovers or fewer). `hasDescription` says
+// whether the selected book has a description to put in the row's band instead.
+// `rowLineHeight` is the small font's line height, so the row's title slot and
+// the description's lines are measured from the font, not from a guess.
 inline Geometry compute(const int contentWidth, const int contentHeight, const int topPadding,
                         const int buttonHintsHeight, const int titleLineHeight, const int rowLineHeight,
-                        const int recentCount) {
+                        const int recentCount, const bool hasDescription) {
   Geometry g;
   if (contentWidth <= 2 * kFlowMargin) return g;
   const int coverTop = topPadding + kTopGap;
@@ -119,18 +134,27 @@ inline Geometry compute(const int contentWidth, const int contentHeight, const i
   g.titleY = g.centerY + coverHeight + kTitleGapTop;
   g.titleWidth = contentWidth - 2 * kTitleSidePadding;
 
-  // The row keeps the flow exactly as it is and takes what is left below the
-  // title, down to a kBottomGap above the menu band. The cover shrinks to the
-  // room there; if even the minimum does not fit, the row stays hidden.
+  // The band below the title holds one thing: the selected book's description
+  // when it has one, otherwise the row of further recents. Either runs from the
+  // row gap under the title down to a kBottomGap above the menu band, so the
+  // row's cover shrinks to the room there and the description is clipped to it.
   const int freeHeight = menuTop(contentHeight, buttonHintsHeight) - (g.titleY + kTitleLines * titleLineHeight);
-  const int rowCover = freeHeight - kRowGapTop - kBottomGap - kRowTitleGap - kRowTitleLines * rowLineHeight;
-  if (recentCount > kVisibleCovers && rowCover >= kMinRowCoverHeight) {
-    const int cover = rowCover < HomeRenderer::kThumbnailCoverHeight ? rowCover : HomeRenderer::kThumbnailCoverHeight;
-    g.rowVisible = true;
-    g.rowCoverHeight = cover;
-    g.rowCoverWidth = cover * kCoverAspectPctW / 100;
-    g.rowHeight = cover + kRowTitleGap + kRowTitleLines * rowLineHeight;
-    g.rowY = g.titleY + kTitleLines * titleLineHeight + kRowGapTop;
+  const int bandHeight = freeHeight - kRowGapTop - kBottomGap;
+  g.descriptionVisible = hasDescription && bandHeight >= kMinDescriptionLines * rowLineHeight;
+  if (g.descriptionVisible) {
+    g.descriptionY = g.titleY + kTitleLines * titleLineHeight + kRowGapTop;
+    g.descriptionHeight = bandHeight;
+    g.descriptionWidth = g.titleWidth;
+  } else {
+    const int rowCover = bandHeight - kRowTitleGap - kRowTitleLines * rowLineHeight;
+    if (recentCount > kVisibleCovers && rowCover >= kMinRowCoverHeight) {
+      const int cover = rowCover < HomeRenderer::kThumbnailCoverHeight ? rowCover : HomeRenderer::kThumbnailCoverHeight;
+      g.rowVisible = true;
+      g.rowCoverHeight = cover;
+      g.rowCoverWidth = cover * kCoverAspectPctW / 100;
+      g.rowHeight = cover + kRowTitleGap + kRowTitleLines * rowLineHeight;
+      g.rowY = g.titleY + kTitleLines * titleLineHeight + kRowGapTop;
+    }
   }
   return g;
 }

@@ -34,6 +34,7 @@ class AaluCarouselTheme : public AaluHomeTheme {
   Rect carouselHomeCoverBand(const Rect& content, int recentCount, const GfxRenderer& renderer) const override;
   Rect carouselHomeSlotRect(const Rect& content, int offset, const GfxRenderer& renderer) const override;
   Rect carouselHomeRowRect(const Rect& content, int index, int recentCount, const GfxRenderer& renderer) const override;
+  void prepareCarouselSelection(const std::string& bookPath) const override;
   void drawCarouselHomeCover(GfxRenderer& renderer, const Rect& content, const std::vector<RecentBook>& recents,
                              int centerIndex, bool focused, int rowFocused, bool& coverRendered,
                              bool& coverBufferStored, bool& bufferRestored,
@@ -60,4 +61,11 @@ class AaluCarouselTheme : public AaluHomeTheme {
   void drawSideTileCached(GfxRenderer& renderer, int slot, const Rect& bbox, const RecentBook& book, int hL, int hR,
                           int targetHeight) const;
   mutable SideTile tiles[kSideSlots];
+
+  // The selected book's description, resolved once per selection by
+  // prepareCarouselSelection(). It decides the band below the title, so the
+  // geometry and the painter must both read the same text. Mutable because the
+  // drawing and geometry entry points are const.
+  mutable std::string descriptionBookPath;
+  mutable std::string description;
 };

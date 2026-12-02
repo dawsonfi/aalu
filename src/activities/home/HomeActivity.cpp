@@ -1183,8 +1183,11 @@ void HomeActivity::renderCarousel() {
   GUI.drawHomeBrand(renderer, headerBand);
 
   // Record the band before the theme paints into it: storeCoverBuffer()
-  // snapshots exactly this region.
+  // snapshots exactly this region. The selected book's description is resolved
+  // first, because it is what decides the band's bottom and whether the row is
+  // there; the theme keeps it until the selection changes again.
   const int recentCount = static_cast<int>(recentBooks.size());
+  GUI.prepareCarouselSelection(recentCount > 0 ? recentBooks[carouselCenter % recentCount].path : std::string());
   const Rect coverBand = GUI.carouselHomeCoverBand(content, recentCount, renderer);
   coverRectX = coverBand.x;
   coverRectY = coverBand.y;

@@ -1,6 +1,7 @@
 #include "AaluCarouselTheme.h"
 
 #include <Bitmap.h>
+#include <Epub.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -16,18 +17,33 @@
 #include "components/HomeRenderer.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/HtmlToPlainText.h"
 
 namespace {
 
 using AaluCarouselLayout::Geometry;
 
-// `recentCount` only moves the row below the title; the flow geometry is the
-// same whatever the home loaded, so a caller that only needs the flow passes 0.
-Geometry geometryFor(const Rect& content, const GfxRenderer& renderer, const int recentCount) {
+// `recentCount` decides whether the row below the title is present, and
+// `hasDescription` whether the selected book's description takes that band
+// instead, so every caller that places, paints or hit-tests the band passes
+// both.
+Geometry geometryFor(const Rect& content, const GfxRenderer& renderer, const int recentCount,
+                     const bool hasDescription) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   return AaluCarouselLayout::compute(content.width, content.height, metrics.homeTopPadding, metrics.buttonHintsHeight,
                                      renderer.getLineHeight(UI_12_FONT_ID), renderer.getLineHeight(UI_10_FONT_ID),
-                                     recentCount);
+                                     recentCount, hasDescription);
+}
+
+// The book's description with its markup taken off: an EPUB's dc:description is
+// XHTML in every book that carries one. Empty when the book has none.
+std::string readDescription(const std::string& bookPath) {
+  Epub epub(bookPath, "/.crosspoint");
+  std::string description;
+  if (!epub.loadDescription(description)) return {};
+  std::string text = htmlToPlainText(std::move(description), ' ');
+  std::replace(text.begin(), text.end(), '\n', ' ');
+  return text;
 }
 
 // Slot offset (-2..+2) to the side-tile cache index; the centre cover has none.
@@ -179,6 +195,24 @@ void drawRow(GfxRenderer& renderer, const Rect& content, const Geometry& g, cons
   }
 }
 
+// The selected book's description, in the small font, left-aligned and clipped
+// to its band: as many lines as the band holds, measured from the font rather
+// than a hand-written slot.
+void drawDescription(GfxRenderer& renderer, const Rect& content, const Geometry& g, const std::string& description) {
+  if (!g.descriptionVisible || description.empty() || g.descriptionWidth <= 0) return;
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int maxLines = lineHeight > 0 ? g.descriptionHeight / lineHeight : 0;
+  if (maxLines <= 0) return;
+  const std::vector<std::string> lines =
+      renderer.wrappedText(UI_10_FONT_ID, description.c_str(), g.descriptionWidth, maxLines);
+  int y = content.y + g.descriptionY;
+  const int x = content.x + AaluCarouselLayout::kTitleSidePadding;
+  for (const auto& line : lines) {
+    renderer.drawText(UI_10_FONT_ID, x, y, line.c_str());
+    y += lineHeight;
+  }
+}
+
 void drawEmpty(const GfxRenderer& renderer, const Rect& content, const Geometry& g) {
   const Rect band{content.x + AaluHomeLayout::kRuleInset, content.y + g.centerY,
                   content.width - 2 * AaluHomeLayout::kRuleInset,
@@ -215,33 +249,45 @@ void AaluCarouselTheme::freeTiles() const {
 
 Rect AaluCarouselTheme::carouselHomeCoverBand(const Rect& content, const int recentCount,
                                               const GfxRenderer& renderer) const {
-  const Geometry g = geometryFor(content, renderer, recentCount);
+  const Geometry g = geometryFor(content, renderer, recentCount, !description.empty());
   if (!g.visible) return Rect{};
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int top = g.centerY - AaluCarouselLayout::kSlotFrame;
-  const int bottom = g.rowVisible ? g.rowY + g.rowHeight : g.titleY + AaluCarouselLayout::kTitleLines * lineHeight;
+  int bottom = g.titleY + AaluCarouselLayout::kTitleLines * lineHeight;
+  if (g.rowVisible) bottom = g.rowY + g.rowHeight;
+  if (g.descriptionVisible) bottom = g.descriptionY + g.descriptionHeight;
   return Rect{content.x, content.y + top, content.width, bottom - top};
 }
 
 Rect AaluCarouselTheme::carouselHomeSlotRect(const Rect& content, const int offset, const GfxRenderer& renderer) const {
-  const Geometry g = geometryFor(content, renderer, 0);
+  // The flow does not move with the band below it, so the description cannot
+  // change a slot; only the row's presence and the band's bottom follow it.
+  const Geometry g = geometryFor(content, renderer, 0, false);
   if (!g.visible) return Rect{};
   return rectOf(content, AaluCarouselLayout::slotBox(g, offset));
 }
 
 Rect AaluCarouselTheme::carouselHomeRowRect(const Rect& content, const int index, const int recentCount,
                                             const GfxRenderer& renderer) const {
-  const Geometry g = geometryFor(content, renderer, recentCount);
+  const Geometry g = geometryFor(content, renderer, recentCount, !description.empty());
   if (!g.rowVisible || index < 0 || index >= AaluCarouselLayout::kRowSlots) return Rect{};
   return rowSlotRect(content, g, index);
+}
+
+void AaluCarouselTheme::prepareCarouselSelection(const std::string& bookPath) const {
+  if (bookPath == descriptionBookPath) return;
+  descriptionBookPath = bookPath;
+  description = bookPath.empty() ? std::string() : readDescription(bookPath);
 }
 
 int AaluCarouselTheme::homeCoverThumbHeight(const GfxRenderer& renderer, const int index) const {
   // The row's covers are cached at the height they are drawn at; the flow's at
   // the centre cover's. `recentCount` only needs to be past the flow for the
-  // row's height, which does not depend on how many recents the row holds.
+  // row's height, which does not depend on how many recents the row holds. A
+  // description hides the row without resizing it, so it is not consulted: the
+  // row's thumbnail is cached for the height it is drawn at when it is drawn.
   const int recentCount = index >= AaluCarouselLayout::kVisibleCovers ? AaluCarouselLayout::kVisibleCovers + 1 : 0;
-  const Geometry g = geometryFor(UITheme::getContentArea(renderer), renderer, recentCount);
+  const Geometry g = geometryFor(UITheme::getContentArea(renderer), renderer, recentCount, false);
   if (!g.visible) return 0;
   return index >= AaluCarouselLayout::kVisibleCovers ? (g.rowVisible ? g.rowCoverHeight : 0) : g.centerHeight;
 }
@@ -293,7 +339,7 @@ void AaluCarouselTheme::drawCarouselHomeCover(GfxRenderer& renderer, const Rect&
                                               const bool focused, const int rowFocused, bool& coverRendered,
                                               bool& coverBufferStored, bool& bufferRestored,
                                               std::function<bool()> storeCoverBuffer) const {
-  const Geometry g = geometryFor(content, renderer, static_cast<int>(recents.size()));
+  const Geometry g = geometryFor(content, renderer, static_cast<int>(recents.size()), !description.empty());
   if (!g.visible) return;
 
   const int count = static_cast<int>(recents.size());
@@ -327,6 +373,7 @@ void AaluCarouselTheme::drawCarouselHomeCover(GfxRenderer& renderer, const Rect&
       HomeRenderer::drawTileProgressBar(renderer, center.x, center.y, center.width, center.height,
                                         HomeProgressCache::getInstance().getProgress(centerBook.path));
       drawTitle(renderer, content, g, centerBook);
+      drawDescription(renderer, content, g, description);
       drawRow(renderer, content, g, recents);
     }
     coverBufferStored = storeCoverBuffer();

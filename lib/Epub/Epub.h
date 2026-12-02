@@ -64,6 +64,9 @@ class Epub {
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
   bool loadMetadata(std::string& title, std::string& author);
   bool loadSyncMetadata(SyncMetadata& metadata);
+  // The OPF's dc:description, read on demand without touching the metadata
+  // cache. Empty when the book has none, or is not an EPUB.
+  bool loadDescription(std::string& description);
   bool clearCache() const;
   void setupCacheDir() const;
   const std::string& getCachePath() const;

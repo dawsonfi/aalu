@@ -294,3 +294,27 @@ TEST(ContentOpfParserCover, ReadingParserStillOpensManifestCache) {
   EXPECT_EQ(Storage.writeOpens, 1);
   EXPECT_EQ(Storage.readOpens, 1);
 }
+
+TEST(ContentOpfParserDescription, ReadsTheDescriptionBeforeStoppingAtTheManifest) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc"><metadata>
+    <dc:title>Dune</dc:title>
+    <dc:description>  Arrakis is
+      a desert planet &amp; a trap.  </dc:description>
+  </metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+  </package>)";
+  ContentOpfParser parser("/missing-cache", "OPS/", xml.size(), nullptr, true);
+
+  ASSERT_TRUE(parser.setup());
+  EXPECT_LT(parser.write(reinterpret_cast<const uint8_t*>(xml.data()), xml.size()), xml.size());
+  EXPECT_EQ(parser.title, "Dune");
+  EXPECT_EQ(parser.description, "Arrakis is a desert planet & a trap.");
+}
+
+TEST(ContentOpfParserDescription, AbsentDescriptionStaysEmpty) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc"><metadata><dc:title>Piranesi</dc:title></metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_TRUE(parser.description.empty());
+}

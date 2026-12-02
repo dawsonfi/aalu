@@ -357,9 +357,15 @@ class BaseTheme {
                                  std::function<bool()>) const {}
   // Geometry of the carousel home. Only consulted when homeLayout() is
   // Carousel; drawCarouselHomeCover() paints through these same functions.
+  // prepareCarouselSelection() is told which book the flow has selected before
+  // the frame's geometry is measured, so per-selection state the band and the
+  // painter both read is resolved once, not against a book mid-frame; the AALU
+  // Carousel reads the selected book's description there.
+  virtual void prepareCarouselSelection(const std::string&) const {}
   // carouselHomeCoverBand() is the snapshot region: the flow, the title beneath
-  // it and the row of further recents, not the menu band. `recentCount` is the
-  // raw recents the home loaded, which decides whether the row is present.
+  // it and the band below the title (its description or its row of further
+  // recents), not the menu band. `recentCount` is the raw recents the home
+  // loaded, which decides whether the row is present.
   // carouselHomeSlotRect() is the bbox of the slot `offset` places away from the
   // centre cover (-2..+2; 0 = centre). carouselHomeRowRect() is one tile of the
   // row below the title, on the shared three-column grid.

@@ -38,9 +38,9 @@ int flowRight(const Geometry& g) { return slotBox(g, 2).x + slotBox(g, 2).width;
 int titleBottom(const Geometry& g) { return g.titleY + AaluCarouselLayout::kTitleLines * kTitleLineHeight; }
 int rowBottom(const Geometry& g) { return g.rowY + g.rowHeight; }
 
-Geometry portrait(const int recentCount) {
+Geometry portrait(const int recentCount, const bool hasDescription = false) {
   return compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight,
-                 recentCount);
+                 recentCount, hasDescription);
 }
 
 constexpr int kPanels[][2] = {{kPortraitWidth, kPortraitHeight}, {kLandscapeWidth, kLandscapeHeight}};
@@ -54,7 +54,7 @@ TEST(AaluCarouselLayout, PortraitFitsAboveTheMenuBand) {
 
 TEST(AaluCarouselLayout, LandscapeFitsAboveTheMenuBand) {
   const Geometry g = compute(kLandscapeWidth, kLandscapeHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight,
-                             kRowLineHeight, kRecents);
+                             kRowLineHeight, kRecents, false);
   ASSERT_TRUE(g.visible);
   EXPECT_LE(titleBottom(g), AaluCarouselLayout::menuTop(kLandscapeHeight, kButtonHintsHeight));
 }
@@ -62,7 +62,7 @@ TEST(AaluCarouselLayout, LandscapeFitsAboveTheMenuBand) {
 TEST(AaluCarouselLayout, FarCoversStayInsideTheContentEdges) {
   for (const auto& panel : kPanels) {
     const Geometry g =
-        compute(panel[0], panel[1], kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents);
+        compute(panel[0], panel[1], kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents, false);
     ASSERT_TRUE(g.visible);
     EXPECT_GE(flowLeft(g), AaluCarouselLayout::kFlowMargin - 1);
     EXPECT_LE(flowRight(g), panel[0] - AaluCarouselLayout::kFlowMargin + 1);
@@ -111,7 +111,7 @@ TEST(AaluCarouselLayout, SideSlotsShareTheCentresVerticalBand) {
 TEST(AaluCarouselLayout, NoRoomLeavesTheBandInvisible) {
   const int tiny = kTopPadding + kButtonHintsHeight + AaluHomeLayout::kMenuBandHeight + 40;
   EXPECT_FALSE(
-      compute(kPortraitWidth, tiny, kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents)
+      compute(kPortraitWidth, tiny, kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents, false)
           .visible);
 }
 
@@ -163,6 +163,60 @@ TEST(AaluCarouselLayout, RowGridIsCentredAndDoesNotOverlap) {
           << "row tiles must not overlap";
     }
   }
+}
+
+// The selected book's description and the row of further recents share the band
+// below the title: the description takes it whenever the book has one that fits,
+// and the row keeps it otherwise.
+TEST(AaluCarouselLayout, DescriptionTakesTheBandFromTheRow) {
+  const Geometry g = portrait(kRecents, true);
+  ASSERT_TRUE(g.visible);
+  ASSERT_TRUE(g.descriptionVisible);
+  EXPECT_FALSE(g.rowVisible);
+  EXPECT_GE(g.descriptionY, titleBottom(g));
+  EXPECT_EQ(g.descriptionY, titleBottom(g) + AaluCarouselLayout::kRowGapTop);
+  EXPECT_EQ(g.descriptionY + g.descriptionHeight,
+            AaluCarouselLayout::menuTop(kPortraitHeight, kButtonHintsHeight) - AaluCarouselLayout::kBottomGap);
+  EXPECT_EQ(g.descriptionWidth, kPortraitWidth - 2 * AaluCarouselLayout::kTitleSidePadding);
+  EXPECT_GE(g.descriptionHeight, AaluCarouselLayout::kMinDescriptionLines * kRowLineHeight);
+}
+
+TEST(AaluCarouselLayout, DescriptionFillsTheBandEvenWhenTheFlowShowsEveryRecent) {
+  const Geometry g = portrait(AaluCarouselLayout::kVisibleCovers, true);
+  ASSERT_TRUE(g.visible);
+  ASSERT_TRUE(g.descriptionVisible);
+  EXPECT_FALSE(g.rowVisible);
+  EXPECT_LE(g.descriptionY + g.descriptionHeight, AaluCarouselLayout::menuTop(kPortraitHeight, kButtonHintsHeight));
+}
+
+TEST(AaluCarouselLayout, DescriptionAbsentLeavesTheRowTheBand) {
+  const Geometry g = portrait(kRecents, false);
+  ASSERT_TRUE(g.visible);
+  EXPECT_FALSE(g.descriptionVisible);
+  EXPECT_EQ(g.descriptionHeight, 0);
+  EXPECT_TRUE(g.rowVisible);
+  EXPECT_LE(rowBottom(g), AaluCarouselLayout::menuTop(kPortraitHeight, kButtonHintsHeight));
+}
+
+TEST(AaluCarouselLayout, TheFlowStaysWhereItIsWithOrWithoutADescription) {
+  const Geometry with = portrait(kRecents, true);
+  const Geometry without = portrait(kRecents, false);
+  ASSERT_TRUE(with.visible);
+  ASSERT_TRUE(without.visible);
+  EXPECT_EQ(with.centerY, without.centerY);
+  EXPECT_EQ(with.centerHeight, without.centerHeight);
+  EXPECT_EQ(with.centerWidth, without.centerWidth);
+  EXPECT_EQ(with.titleY, without.titleY);
+}
+
+TEST(AaluCarouselLayout, NoRoomLeavesTheDescriptionHidden) {
+  // Landscape has no band left under the title at all, so the description must
+  // not claim space it cannot show.
+  const Geometry g = compute(kLandscapeWidth, kLandscapeHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight,
+                             kRowLineHeight, kRecents, true);
+  ASSERT_TRUE(g.visible);
+  EXPECT_FALSE(g.descriptionVisible);
+  EXPECT_EQ(g.descriptionHeight, 0);
 }
 
 }  // namespace
