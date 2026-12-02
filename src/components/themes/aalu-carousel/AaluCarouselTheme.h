@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "components/themes/aalu-carousel/AaluCarouselLayout.h"
 #include "components/themes/aalu-home/AaluHomeTheme.h"
 
 class GfxRenderer;
@@ -11,28 +12,32 @@ struct RecentBook;
 struct Rect;
 
 namespace AaluCarouselMetrics {
-// AALU's skin unchanged, with the five recents the cover flow shows.
+// AALU's skin unchanged, with the recents the carousel home shows: the flow's
+// five covers plus the row of up to three beneath it (AaluCarouselLayout).
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = AaluMetrics::values;
-  v.homeRecentBooksCount = 5;
+  v.homeRecentBooksCount = AaluCarouselLayout::kVisibleCovers + AaluCarouselLayout::kRowSlots;
   return v;
 }();
 }  // namespace AaluCarouselMetrics
 
 // AALU's skin and menu band (inherited from AaluHomeTheme) plus AALU's own home
 // layout: a five-cover flow with the selected cover centred, its reading
-// progress and its title beneath it, above the shared menu band.
+// progress and its title beneath it, a row of the next three recents below
+// that, and the shared menu band.
 class AaluCarouselTheme : public AaluHomeTheme {
  public:
   ~AaluCarouselTheme() override;
 
   HomeLayout homeLayout() const override { return HomeLayout::Carousel; }
 
-  Rect carouselHomeCoverBand(const Rect& content, const GfxRenderer& renderer) const override;
+  Rect carouselHomeCoverBand(const Rect& content, int recentCount, const GfxRenderer& renderer) const override;
   Rect carouselHomeSlotRect(const Rect& content, int offset, const GfxRenderer& renderer) const override;
+  Rect carouselHomeRowRect(const Rect& content, int index, int recentCount, const GfxRenderer& renderer) const override;
   void drawCarouselHomeCover(GfxRenderer& renderer, const Rect& content, const std::vector<RecentBook>& recents,
-                             int centerIndex, bool focused, bool& coverRendered, bool& coverBufferStored,
-                             bool& bufferRestored, std::function<bool()> storeCoverBuffer) const override;
+                             int centerIndex, bool focused, int rowFocused, bool& coverRendered,
+                             bool& coverBufferStored, bool& bufferRestored,
+                             std::function<bool()> storeCoverBuffer) const override;
 
   int homeCoverThumbHeight(const GfxRenderer& renderer, int index) const override;
 

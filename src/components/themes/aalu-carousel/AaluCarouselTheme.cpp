@@ -21,10 +21,13 @@ namespace {
 
 using AaluCarouselLayout::Geometry;
 
-Geometry geometryFor(const Rect& content, const GfxRenderer& renderer) {
+// `recentCount` only moves the row below the title; the flow geometry is the
+// same whatever the home loaded, so a caller that only needs the flow passes 0.
+Geometry geometryFor(const Rect& content, const GfxRenderer& renderer, const int recentCount) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   return AaluCarouselLayout::compute(content.width, content.height, metrics.homeTopPadding, metrics.buttonHintsHeight,
-                                     renderer.getLineHeight(UI_12_FONT_ID));
+                                     renderer.getLineHeight(UI_12_FONT_ID), renderer.getLineHeight(UI_10_FONT_ID),
+                                     recentCount);
 }
 
 // Slot offset (-2..+2) to the side-tile cache index; the centre cover has none.
@@ -37,6 +40,25 @@ int cacheIndex(const int offset) {
 
 Rect rectOf(const Rect& content, const AaluCarouselLayout::SlotBox& box) {
   return Rect{content.x + box.x, content.y + box.y, box.width, box.height};
+}
+
+// One row tile's slot on the shared grid, and the cover centred inside it.
+// Both the painter and the focus outline read these, and HomeActivity's touch
+// band comes from carouselHomeRowRect(), so they cannot drift apart.
+Rect rowSlotRect(const Rect& content, const Geometry& g, const int index) {
+  return Rect{content.x + AaluCarouselLayout::rowTileX(content.width, index), content.y + g.rowY,
+              AaluHomeLayout::kRowTileWidth, g.rowHeight};
+}
+
+Rect rowCoverRect(const Rect& content, const Geometry& g, const int index) {
+  const Rect slot = rowSlotRect(content, g, index);
+  return Rect{slot.x + (slot.width - g.rowCoverWidth) / 2, slot.y, g.rowCoverWidth, g.rowCoverHeight};
+}
+
+int rowTileCount(const Geometry& g, const int recentCount) {
+  if (!g.rowVisible) return 0;
+  const int extra = recentCount - AaluCarouselLayout::kVisibleCovers;
+  return extra < AaluCarouselLayout::kRowSlots ? extra : AaluCarouselLayout::kRowSlots;
 }
 
 // The keystone shape's columns interpolate from the left edge's height to the
@@ -111,6 +133,38 @@ void drawTitle(GfxRenderer& renderer, const Rect& content, const Geometry& g, co
   }
 }
 
+// The row of further recents: the recents past the flow's five, on the shelf's
+// thumbnail painting (a cover, its reading progress, and a wrapped title).
+void drawRow(GfxRenderer& renderer, const Rect& content, const Geometry& g, const std::vector<RecentBook>& recents) {
+  const int count = rowTileCount(g, static_cast<int>(recents.size()));
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  for (int i = 0; i < count; ++i) {
+    const RecentBook& book = recents[AaluCarouselLayout::kVisibleCovers + i];
+    const Rect slot = rowSlotRect(content, g, i);
+    const Rect cover = rowCoverRect(content, g, i);
+    const std::string thumbPath =
+        book.coverBmpPath.empty() ? std::string() : UITheme::getCoverThumbPath(book.coverBmpPath, g.rowCoverHeight);
+    if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
+      BaseTheme::drawCoverPlaceholder(renderer, cover);
+    } else {
+      HomeRenderer::drawShelfTile(renderer, cover.x, cover.y, cover.width, cover.height, thumbPath, 1);
+    }
+    HomeRenderer::drawTileProgressBar(renderer, cover.x, cover.y, cover.width, cover.height,
+                                      HomeProgressCache::getInstance().getProgress(book.path));
+    if (book.title.empty()) continue;
+    // Sized from the font, not a hand-written slot: a title slot shorter than
+    // its line is the bug d58063f9 fixed on the flat home's row.
+    const std::vector<std::string> lines =
+        renderer.wrappedText(UI_10_FONT_ID, book.title.c_str(), slot.width, AaluCarouselLayout::kRowTitleLines);
+    int y = slot.y + g.rowCoverHeight + AaluCarouselLayout::kRowTitleGap;
+    for (const auto& line : lines) {
+      const int width = renderer.getTextWidth(UI_10_FONT_ID, line.c_str());
+      renderer.drawText(UI_10_FONT_ID, slot.x + (slot.width - width) / 2, y, line.c_str());
+      y += lineHeight;
+    }
+  }
+}
+
 void drawEmpty(const GfxRenderer& renderer, const Rect& content, const Geometry& g) {
   const Rect band{content.x + AaluHomeLayout::kRuleInset, content.y + g.centerY,
                   content.width - 2 * AaluHomeLayout::kRuleInset,
@@ -145,24 +199,37 @@ void AaluCarouselTheme::freeTiles() const {
   }
 }
 
-Rect AaluCarouselTheme::carouselHomeCoverBand(const Rect& content, const GfxRenderer& renderer) const {
-  const Geometry g = geometryFor(content, renderer);
+Rect AaluCarouselTheme::carouselHomeCoverBand(const Rect& content, const int recentCount,
+                                              const GfxRenderer& renderer) const {
+  const Geometry g = geometryFor(content, renderer, recentCount);
   if (!g.visible) return Rect{};
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int top = g.centerY - AaluCarouselLayout::kSlotFrame;
-  const int bottom = g.titleY + AaluCarouselLayout::kTitleLines * lineHeight;
+  const int bottom = g.rowVisible ? g.rowY + g.rowHeight : g.titleY + AaluCarouselLayout::kTitleLines * lineHeight;
   return Rect{content.x, content.y + top, content.width, bottom - top};
 }
 
 Rect AaluCarouselTheme::carouselHomeSlotRect(const Rect& content, const int offset, const GfxRenderer& renderer) const {
-  const Geometry g = geometryFor(content, renderer);
+  const Geometry g = geometryFor(content, renderer, 0);
   if (!g.visible) return Rect{};
   return rectOf(content, AaluCarouselLayout::slotBox(g, offset));
 }
 
-int AaluCarouselTheme::homeCoverThumbHeight(const GfxRenderer& renderer, const int) const {
-  const Geometry g = geometryFor(UITheme::getContentArea(renderer), renderer);
-  return g.visible ? g.centerHeight : 0;
+Rect AaluCarouselTheme::carouselHomeRowRect(const Rect& content, const int index, const int recentCount,
+                                            const GfxRenderer& renderer) const {
+  const Geometry g = geometryFor(content, renderer, recentCount);
+  if (!g.rowVisible || index < 0 || index >= AaluCarouselLayout::kRowSlots) return Rect{};
+  return rowSlotRect(content, g, index);
+}
+
+int AaluCarouselTheme::homeCoverThumbHeight(const GfxRenderer& renderer, const int index) const {
+  // The row's covers are cached at the height they are drawn at; the flow's at
+  // the centre cover's. `recentCount` only needs to be past the flow for the
+  // row's height, which does not depend on how many recents the row holds.
+  const int recentCount = index >= AaluCarouselLayout::kVisibleCovers ? AaluCarouselLayout::kVisibleCovers + 1 : 0;
+  const Geometry g = geometryFor(UITheme::getContentArea(renderer), renderer, recentCount);
+  if (!g.visible) return 0;
+  return index >= AaluCarouselLayout::kVisibleCovers ? (g.rowVisible ? g.rowCoverHeight : 0) : g.centerHeight;
 }
 
 void AaluCarouselTheme::drawSideTileCached(GfxRenderer& renderer, const int slot, const Rect& bbox,
@@ -209,9 +276,10 @@ void AaluCarouselTheme::drawSideTileCached(GfxRenderer& renderer, const int slot
 
 void AaluCarouselTheme::drawCarouselHomeCover(GfxRenderer& renderer, const Rect& content,
                                               const std::vector<RecentBook>& recents, const int centerIndex,
-                                              const bool focused, bool& coverRendered, bool& coverBufferStored,
-                                              bool& bufferRestored, std::function<bool()> storeCoverBuffer) const {
-  const Geometry g = geometryFor(content, renderer);
+                                              const bool focused, const int rowFocused, bool& coverRendered,
+                                              bool& coverBufferStored, bool& bufferRestored,
+                                              std::function<bool()> storeCoverBuffer) const {
+  const Geometry g = geometryFor(content, renderer, static_cast<int>(recents.size()));
   if (!g.visible) return;
 
   const int count = static_cast<int>(recents.size());
@@ -245,13 +313,20 @@ void AaluCarouselTheme::drawCarouselHomeCover(GfxRenderer& renderer, const Rect&
       HomeRenderer::drawTileProgressBar(renderer, center.x, center.y, center.width, center.height,
                                         HomeProgressCache::getInstance().getProgress(centerBook.path));
       drawTitle(renderer, content, g, centerBook);
+      drawRow(renderer, content, g, recents);
     }
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
 
+  // Focus outlines are always drawn, restored snapshot or not: the user's focus
+  // must still be visible when the snapshot allocation failed and the band is
+  // repainted every frame instead.
   if (focused && count > 0) {
     const Rect center = rectOf(content, AaluCarouselLayout::slotBox(g, 0));
     renderer.drawRoundedRect(center.x - 2, center.y - 2, center.width + 4, center.height + 4, 2, 6, true);
+  } else if (rowFocused >= 0 && rowFocused < rowTileCount(g, count)) {
+    const Rect cover = rowCoverRect(content, g, rowFocused);
+    renderer.drawRoundedRect(cover.x - 2, cover.y - 2, cover.width + 4, cover.height + 4, 2, 6, true);
   }
 }

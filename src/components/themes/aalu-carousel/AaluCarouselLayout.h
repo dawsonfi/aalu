@@ -1,5 +1,6 @@
 #pragma once
 
+#include "components/HomeRenderer.h"
 #include "components/themes/aalu-home/AaluHomeLayout.h"
 
 // Geometry of the AALU Carousel home: a five-cover flow whose centre cover is
@@ -19,6 +20,17 @@ constexpr int kTitleLines = 2;    // the title wraps to at most two lines
 constexpr int kBottomGap = 10;    // title bottom to the menu band's rule
 constexpr int kTitleSidePadding = 20;
 constexpr int kMinCoverHeight = 60;
+
+// The row of further recents below the title: the recents the flow does not
+// show, up to a row of three, on the home's shared three-column grid
+// (AaluHomeLayout). It fills the band the flow's width-capped cover leaves
+// unused; it is absent when the flow already shows every recent, or when no
+// cover of at least kMinRowCoverHeight fits beneath the title.
+constexpr int kRowSlots = AaluHomeLayout::kRowColumns;
+constexpr int kRowGapTop = 10;     // title bottom to the row's top
+constexpr int kRowTitleGap = 6;    // cover to title label
+constexpr int kRowTitleLines = 2;  // title label wraps to at most two lines
+constexpr int kMinRowCoverHeight = 48;
 
 // Cover thumbnails are generated 0.6 * height wide, so the centre slot takes the
 // same aspect and the thumbnail fills it exactly.
@@ -54,6 +66,11 @@ struct Geometry {
   int farStep = 0;      // far slot's extra offset past its near slot
   int titleY = 0;
   int titleWidth = 0;
+  bool rowVisible = false;  // false when the flow shows every recent, or no row fits
+  int rowY = 0;
+  int rowCoverHeight = 0;
+  int rowCoverWidth = 0;
+  int rowHeight = 0;  // cover + title gap + title lines
 };
 
 // Top of the menu band, relative to the content area, on a panel whose content
@@ -62,8 +79,12 @@ inline int menuTop(const int contentHeight, const int buttonHintsHeight) {
   return contentHeight - buttonHintsHeight - AaluHomeLayout::kMenuBandHeight;
 }
 
+// `recentCount` is the raw recents the home loaded: the row is absent when the
+// flow already shows them all (kVisibleCovers or fewer). `rowLineHeight` is the
+// small font's line height, so the row's title slot is measured from the font.
 inline Geometry compute(const int contentWidth, const int contentHeight, const int topPadding,
-                        const int buttonHintsHeight, const int titleLineHeight) {
+                        const int buttonHintsHeight, const int titleLineHeight, const int rowLineHeight,
+                        const int recentCount) {
   Geometry g;
   if (contentWidth <= 2 * kFlowMargin) return g;
   const int coverTop = topPadding + kTopGap;
@@ -97,7 +118,27 @@ inline Geometry compute(const int contentWidth, const int contentHeight, const i
   g.farStep = g.sideWidth * kSideFarStepPct / 100;
   g.titleY = g.centerY + coverHeight + kTitleGapTop;
   g.titleWidth = contentWidth - 2 * kTitleSidePadding;
+
+  // The row keeps the flow exactly as it is and takes what is left below the
+  // title, down to a kBottomGap above the menu band. The cover shrinks to the
+  // room there; if even the minimum does not fit, the row stays hidden.
+  const int freeHeight = menuTop(contentHeight, buttonHintsHeight) - (g.titleY + kTitleLines * titleLineHeight);
+  const int rowCover = freeHeight - kRowGapTop - kBottomGap - kRowTitleGap - kRowTitleLines * rowLineHeight;
+  if (recentCount > kVisibleCovers && rowCover >= kMinRowCoverHeight) {
+    const int cover = rowCover < HomeRenderer::kThumbnailCoverHeight ? rowCover : HomeRenderer::kThumbnailCoverHeight;
+    g.rowVisible = true;
+    g.rowCoverHeight = cover;
+    g.rowCoverWidth = cover * kCoverAspectPctW / 100;
+    g.rowHeight = cover + kRowTitleGap + kRowTitleLines * rowLineHeight;
+    g.rowY = g.titleY + kTitleLines * titleLineHeight + kRowGapTop;
+  }
   return g;
+}
+
+// Left edge of row tile `index` relative to the content area, on the shared
+// three-column grid.
+inline int rowTileX(const int contentWidth, const int index) {
+  return AaluHomeLayout::rowTileX(contentWidth, AaluHomeLayout::kRowTileWidth, AaluHomeLayout::kRowTileGap, index);
 }
 
 // One slot of the flow. `offset` is the distance from the centre cover, in the

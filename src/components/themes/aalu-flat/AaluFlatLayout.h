@@ -17,17 +17,15 @@ namespace AaluFlatLayout {
 constexpr int kHeroCoverHeight = 300;  // the hero card is its cover: 200x300 at scale 100
 constexpr int kHeroPadding = 20;       // hero cover's left inset, and cover-to-metadata gap
 constexpr int kBandGap = 84;           // hero bottom to thumbnail row top; the divider sits in the middle
-constexpr int kThumbWidth = 140;       // one thumbnail slot; the three-column grid is fixed
-constexpr int kThumbGap = 20;          // horizontal gap between thumbnail slots
 constexpr int kThumbTitleGap = 6;      // cover to title label
 constexpr int kThumbTitleLines = 2;    // title label wraps to at most two lines
-constexpr int kThumbColumns = 3;
 
-// The menu band is AALU's home chrome, shared with the Carousel home; its
-// numbers and its tile split live in AaluHomeLayout and are re-exported here,
-// so a caller that reads the flat band and the menu band it sits above has one
-// header. kRuleInset insets both the menu band's rules and the divider between
-// the hero and the thumbnail row, so every rule on the screen lines up.
+// The menu band and the three-column cover grid are AALU's home chrome, shared
+// with the Carousel home; their numbers and their split live in AaluHomeLayout
+// and are re-exported here, so a caller that reads the flat band, its thumbnail
+// row and the menu band it sits above has one header. kRuleInset insets both the
+// menu band's rules and the divider between the hero and the thumbnail row, so
+// every rule on the screen lines up.
 using AaluHomeLayout::kMenuBandHeight;
 using AaluHomeLayout::kMenuIconLabelGap;
 using AaluHomeLayout::kMenuIconSize;
@@ -35,6 +33,18 @@ using AaluHomeLayout::kMenuTileGap;
 using AaluHomeLayout::kRuleInset;
 using AaluHomeLayout::MenuTile;
 using AaluHomeLayout::menuTile;
+
+constexpr int kThumbColumns = AaluHomeLayout::kRowColumns;
+constexpr int kThumbWidth = AaluHomeLayout::kRowTileWidth;
+constexpr int kThumbGap = AaluHomeLayout::kRowTileGap;
+
+constexpr int thumbRowX(const int contentWidth, const int thumbWidth, const int thumbGap) {
+  return AaluHomeLayout::rowX(contentWidth, thumbWidth, thumbGap);
+}
+
+constexpr int thumbTileX(const int contentWidth, const int thumbWidth, const int thumbGap, const int index) {
+  return AaluHomeLayout::rowTileX(contentWidth, thumbWidth, thumbGap, index);
+}
 
 // Hero + divider gap + one thumbnail tile with its wrapped title, at scale 100
 // for a title line of `lineHeight`. Of the space above the menu band, this is
@@ -92,19 +102,6 @@ inline Geometry compute(const int contentHeight, const int topPadding, const int
   g.rowY = g.originY + g.heroHeight + g.bandGap;
   g.rowHeight = g.thumbCoverHeight + g.thumbTitleGap + g.thumbTitleHeight;
   return g;
-}
-
-// Left edge of the thumbnail row relative to the content area: a fixed
-// three-column grid centred in it, whatever number of tiles the row actually
-// holds.
-constexpr int thumbRowX(const int contentWidth, const int thumbWidth, const int thumbGap) {
-  const int total = kThumbColumns * thumbWidth + (kThumbColumns - 1) * thumbGap;
-  return (contentWidth - total) / 2;
-}
-
-// Left edge of one thumbnail tile relative to the content area.
-constexpr int thumbTileX(const int contentWidth, const int thumbWidth, const int thumbGap, const int index) {
-  return thumbRowX(contentWidth, thumbWidth, thumbGap) + index * (thumbWidth + thumbGap);
 }
 
 }  // namespace AaluFlatLayout

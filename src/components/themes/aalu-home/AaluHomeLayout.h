@@ -25,4 +25,20 @@ constexpr MenuTile menuTile(const int bandX, const int bandWidth, const int inde
   return MenuTile{bandX + kRuleInset + index * (width + kMenuTileGap), width};
 }
 
+// The three-slot grid the AALU homes share for a row of covers: the flat home's
+// thumbnail row and the carousel's row of further recents. Fixed-width slots
+// centred in the content, whatever number of tiles the row actually holds.
+constexpr int kRowColumns = 3;
+constexpr int kRowTileWidth = 140;
+constexpr int kRowTileGap = 20;
+
+constexpr int rowX(const int contentWidth, const int tileWidth, const int tileGap) {
+  const int total = kRowColumns * tileWidth + (kRowColumns - 1) * tileGap;
+  return (contentWidth - total) / 2;
+}
+
+constexpr int rowTileX(const int contentWidth, const int tileWidth, const int tileGap, const int index) {
+  return rowX(contentWidth, tileWidth, tileGap) + index * (tileWidth + tileGap);
+}
+
 }  // namespace AaluHomeLayout

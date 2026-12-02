@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 
+#include "lib/EpdFont/builtinFonts/ubuntu_10_regular.h"
 #include "lib/EpdFont/builtinFonts/ubuntu_12_regular.h"
 #include "src/components/themes/aalu-carousel/AaluCarouselLayout.h"
 #include "src/components/themes/aalu-home/AaluHomeLayout.h"
@@ -23,6 +24,10 @@ constexpr int kButtonHintsHeight = 40;
 // The theme derives the title slot from renderer.getLineHeight(UI_12_FONT_ID);
 // UI_12_FONT_ID is the built-in ubuntu_12, whose advanceY is that line height.
 const int kTitleLineHeight = ubuntu_12_regular.advanceY;
+// The row's title is the small font, as on the flat home's row.
+const int kRowLineHeight = ubuntu_10_regular.advanceY;
+// Enough recents that the flow (five) and the row (three) are both full.
+constexpr int kRecents = AaluCarouselLayout::kVisibleCovers + AaluCarouselLayout::kRowSlots;
 
 using AaluCarouselLayout::compute;
 using AaluCarouselLayout::Geometry;
@@ -31,25 +36,33 @@ using AaluCarouselLayout::slotBox;
 int flowLeft(const Geometry& g) { return slotBox(g, -2).x; }
 int flowRight(const Geometry& g) { return slotBox(g, 2).x + slotBox(g, 2).width; }
 int titleBottom(const Geometry& g) { return g.titleY + AaluCarouselLayout::kTitleLines * kTitleLineHeight; }
+int rowBottom(const Geometry& g) { return g.rowY + g.rowHeight; }
+
+Geometry portrait(const int recentCount) {
+  return compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight,
+                 recentCount);
+}
 
 constexpr int kPanels[][2] = {{kPortraitWidth, kPortraitHeight}, {kLandscapeWidth, kLandscapeHeight}};
 
 TEST(AaluCarouselLayout, PortraitFitsAboveTheMenuBand) {
-  const Geometry g = compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);
   EXPECT_GE(g.centerY, kTopPadding);
   EXPECT_LE(titleBottom(g), AaluCarouselLayout::menuTop(kPortraitHeight, kButtonHintsHeight));
 }
 
 TEST(AaluCarouselLayout, LandscapeFitsAboveTheMenuBand) {
-  const Geometry g = compute(kLandscapeWidth, kLandscapeHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = compute(kLandscapeWidth, kLandscapeHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight,
+                             kRowLineHeight, kRecents);
   ASSERT_TRUE(g.visible);
   EXPECT_LE(titleBottom(g), AaluCarouselLayout::menuTop(kLandscapeHeight, kButtonHintsHeight));
 }
 
 TEST(AaluCarouselLayout, FarCoversStayInsideTheContentEdges) {
   for (const auto& panel : kPanels) {
-    const Geometry g = compute(panel[0], panel[1], kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+    const Geometry g =
+        compute(panel[0], panel[1], kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents);
     ASSERT_TRUE(g.visible);
     EXPECT_GE(flowLeft(g), AaluCarouselLayout::kFlowMargin - 1);
     EXPECT_LE(flowRight(g), panel[0] - AaluCarouselLayout::kFlowMargin + 1);
@@ -57,13 +70,13 @@ TEST(AaluCarouselLayout, FarCoversStayInsideTheContentEdges) {
 }
 
 TEST(AaluCarouselLayout, CentreCoverIsHorizontallyCentred) {
-  const Geometry g = compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);
   EXPECT_LE(std::abs(g.centerX * 2 + g.centerWidth - kPortraitWidth), 1);
 }
 
 TEST(AaluCarouselLayout, KeystoneRisesTowardTheOuterEdge) {
-  const Geometry g = compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);
   const auto leftNear = slotBox(g, -1);
   const auto rightNear = slotBox(g, 1);
@@ -77,7 +90,7 @@ TEST(AaluCarouselLayout, KeystoneRisesTowardTheOuterEdge) {
 }
 
 TEST(AaluCarouselLayout, NearSlotsTuckUnderTheCentreAndFarOnesStepPastThem) {
-  const Geometry g = compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);
   EXPECT_EQ(slotBox(g, -1).x, g.centerX - g.sideWidth + g.nearOverlap);
   EXPECT_EQ(slotBox(g, 1).x, g.centerX + g.centerWidth - g.nearOverlap);
@@ -86,7 +99,7 @@ TEST(AaluCarouselLayout, NearSlotsTuckUnderTheCentreAndFarOnesStepPastThem) {
 }
 
 TEST(AaluCarouselLayout, SideSlotsShareTheCentresVerticalBand) {
-  const Geometry g = compute(kPortraitWidth, kPortraitHeight, kTopPadding, kButtonHintsHeight, kTitleLineHeight);
+  const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);
   for (const int offset : {-2, -1, 1, 2}) {
     const auto box = slotBox(g, offset);
@@ -97,7 +110,59 @@ TEST(AaluCarouselLayout, SideSlotsShareTheCentresVerticalBand) {
 
 TEST(AaluCarouselLayout, NoRoomLeavesTheBandInvisible) {
   const int tiny = kTopPadding + kButtonHintsHeight + AaluHomeLayout::kMenuBandHeight + 40;
-  EXPECT_FALSE(compute(kPortraitWidth, tiny, kTopPadding, kButtonHintsHeight, kTitleLineHeight).visible);
+  EXPECT_FALSE(
+      compute(kPortraitWidth, tiny, kTopPadding, kButtonHintsHeight, kTitleLineHeight, kRowLineHeight, kRecents)
+          .visible);
+}
+
+TEST(AaluCarouselLayout, RowSitsBelowTheTitleAndAboveTheMenuBand) {
+  const Geometry g = portrait(kRecents);
+  ASSERT_TRUE(g.visible);
+  ASSERT_TRUE(g.rowVisible);
+  EXPECT_GE(g.rowY, titleBottom(g));
+  EXPECT_LE(rowBottom(g), AaluCarouselLayout::menuTop(kPortraitHeight, kButtonHintsHeight));
+  // The cover keeps the shelf's 2:3 and the title slot is the font's own line.
+  EXPECT_EQ(g.rowCoverWidth, g.rowCoverHeight * AaluCarouselLayout::kCoverAspectPctW / 100);
+  EXPECT_EQ(g.rowHeight,
+            g.rowCoverHeight + AaluCarouselLayout::kRowTitleGap + AaluCarouselLayout::kRowTitleLines * kRowLineHeight);
+}
+
+TEST(AaluCarouselLayout, FlowKeepsItsSizeWhetherOrNotTheRowIsPresent) {
+  const Geometry without = portrait(AaluCarouselLayout::kVisibleCovers);
+  const Geometry with = portrait(kRecents);
+  ASSERT_TRUE(without.visible);
+  ASSERT_TRUE(with.visible);
+  // Adding the row must not resize the covers: the row takes the band the
+  // width-capped centre cover leaves, not the cover's height.
+  EXPECT_EQ(with.centerWidth, without.centerWidth);
+  EXPECT_EQ(with.centerHeight, without.centerHeight);
+  EXPECT_EQ(with.sideWidth, without.sideWidth);
+}
+
+TEST(AaluCarouselLayout, RowIsHiddenWhenTheFlowShowsEveryRecent) {
+  for (const int recents : {0, 1, AaluCarouselLayout::kVisibleCovers}) {
+    const Geometry g = portrait(recents);
+    ASSERT_TRUE(g.visible) << "recents=" << recents;
+    EXPECT_FALSE(g.rowVisible) << "recents=" << recents;
+    EXPECT_EQ(g.rowHeight, 0) << "recents=" << recents;
+  }
+}
+
+TEST(AaluCarouselLayout, RowGridIsCentredAndDoesNotOverlap) {
+  const Geometry g = portrait(kRecents);
+  ASSERT_TRUE(g.rowVisible);
+  const int rowX = AaluHomeLayout::rowX(kPortraitWidth, AaluHomeLayout::kRowTileWidth, AaluHomeLayout::kRowTileGap);
+
+  for (int i = 0; i < AaluCarouselLayout::kRowSlots; ++i) {
+    const int x = AaluCarouselLayout::rowTileX(kPortraitWidth, i);
+    EXPECT_EQ(x, rowX + i * (AaluHomeLayout::kRowTileWidth + AaluHomeLayout::kRowTileGap));
+    EXPECT_GE(x, 0);
+    EXPECT_LE(x + AaluHomeLayout::kRowTileWidth, kPortraitWidth);
+    if (i > 0) {
+      EXPECT_LT(AaluCarouselLayout::rowTileX(kPortraitWidth, i - 1) + AaluHomeLayout::kRowTileWidth, x)
+          << "row tiles must not overlap";
+    }
+  }
 }
 
 }  // namespace

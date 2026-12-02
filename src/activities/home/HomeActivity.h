@@ -112,9 +112,14 @@ class HomeActivity final : public Activity {
   // The flow shows a fixed five-slot window over the raw recents, so the centre
   // cover is tracked separately from the selector: once the menu band holds the
   // focus the selector is a menu index and the cover index is remembered here.
+  // Three rows in the selector: the flow, the row of further recents below it
+  // (absent when the flow shows every recent) and the menu band.
   int carouselCenter = 0;
   bool isCarouselHome() const;
   int carouselCoverCount() const;
+  // Recents the row below the flow holds: the ones past the flow's five, on the
+  // theme's grid, 0 when the flow shows them all or the row does not fit.
+  int carouselRowRecents() const;
   int carouselFocusRow(int selector) const;
   int carouselRowBase(int row) const;
   int carouselRowItemCount(int row) const;

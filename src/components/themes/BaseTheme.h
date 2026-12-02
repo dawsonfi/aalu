@@ -353,16 +353,22 @@ class BaseTheme {
                                  std::function<bool()>) const {}
   // Geometry of the carousel home. Only consulted when homeLayout() is
   // Carousel; drawCarouselHomeCover() paints through these same functions.
-  // carouselHomeCoverBand() is the snapshot region: the flow and the title
-  // beneath it, not the menu band. carouselHomeSlotRect() is the bbox of the
-  // slot `offset` places away from the centre cover (-2..+2; 0 = centre).
-  virtual Rect carouselHomeCoverBand(const Rect&, const GfxRenderer&) const { return Rect{}; }
+  // carouselHomeCoverBand() is the snapshot region: the flow, the title beneath
+  // it and the row of further recents, not the menu band. `recentCount` is the
+  // raw recents the home loaded, which decides whether the row is present.
+  // carouselHomeSlotRect() is the bbox of the slot `offset` places away from the
+  // centre cover (-2..+2; 0 = centre). carouselHomeRowRect() is one tile of the
+  // row below the title, on the shared three-column grid.
+  virtual Rect carouselHomeCoverBand(const Rect&, int, const GfxRenderer&) const { return Rect{}; }
   virtual Rect carouselHomeSlotRect(const Rect&, int, const GfxRenderer&) const { return Rect{}; }
+  virtual Rect carouselHomeRowRect(const Rect&, int, int, const GfxRenderer&) const { return Rect{}; }
   // Paints the cover flow (raw recents, no series grouping) with the book at
-  // `centerIndex` centred, its reading progress and its title beneath it, then
-  // the focus outline around the centre cover when `focused`.
-  virtual void drawCarouselHomeCover(GfxRenderer&, const Rect&, const std::vector<RecentBook>&, int, bool, bool&, bool&,
-                                     bool&, std::function<bool()>) const {}
+  // `centerIndex` centred, its reading progress and its title beneath it, and
+  // the row of further recents below, then the focus outline around the centre
+  // cover when `focused` and around row tile `rowFocused` (-1 when the row does
+  // not hold the focus).
+  virtual void drawCarouselHomeCover(GfxRenderer&, const Rect&, const std::vector<RecentBook>&, int, bool, int, bool&,
+                                     bool&, bool&, std::function<bool()>) const {}
 
   // Shared constants and helpers for battery drawing (used by all themes)
   static constexpr int batteryPercentSpacing = 4;
