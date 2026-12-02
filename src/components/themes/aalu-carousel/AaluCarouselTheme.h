@@ -1,0 +1,58 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "components/themes/aalu-home/AaluHomeTheme.h"
+
+class GfxRenderer;
+struct RecentBook;
+struct Rect;
+
+namespace AaluCarouselMetrics {
+// AALU's skin unchanged, with the five recents the cover flow shows.
+constexpr ThemeMetrics values = [] {
+  ThemeMetrics v = AaluMetrics::values;
+  v.homeRecentBooksCount = 5;
+  return v;
+}();
+}  // namespace AaluCarouselMetrics
+
+// AALU's skin and menu band (inherited from AaluHomeTheme) plus AALU's own home
+// layout: a five-cover flow with the selected cover centred, its reading
+// progress and its title beneath it, above the shared menu band.
+class AaluCarouselTheme : public AaluHomeTheme {
+ public:
+  ~AaluCarouselTheme() override;
+
+  HomeLayout homeLayout() const override { return HomeLayout::Carousel; }
+
+  Rect carouselHomeCoverBand(const Rect& content, const GfxRenderer& renderer) const override;
+  Rect carouselHomeSlotRect(const Rect& content, int offset, const GfxRenderer& renderer) const override;
+  void drawCarouselHomeCover(GfxRenderer& renderer, const Rect& content, const std::vector<RecentBook>& recents,
+                             int centerIndex, bool focused, bool& coverRendered, bool& coverBufferStored,
+                             bool& bufferRestored, std::function<bool()> storeCoverBuffer) const override;
+
+  int homeCoverThumbHeight(const GfxRenderer& renderer, int index) const override;
+
+ private:
+  // Packed framebuffer bytes of one side slot, keyed by the book and the slot's
+  // box so a re-render of the same flow reuses them. Four slots: offsets -2, -1,
+  // +1, +2. Mutable because the drawing entry point is const.
+  struct SideTile {
+    uint8_t* packed = nullptr;
+    size_t bytes = 0;
+    int width = 0;
+    int height = 0;
+    int hL = 0;
+    int hR = 0;
+    std::string bookPath;
+  };
+  static constexpr int kSideSlots = 4;
+
+  void freeTiles() const;
+  void drawSideTileCached(GfxRenderer& renderer, int slot, const Rect& bbox, const RecentBook& book, int hL, int hR,
+                          int targetHeight) const;
+  mutable SideTile tiles[kSideSlots];
+};

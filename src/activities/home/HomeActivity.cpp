@@ -31,6 +31,7 @@
 #include "components/HomeProgressCache.h"
 #include "components/HomeRenderer.h"
 #include "components/UITheme.h"
+#include "components/themes/aalu-carousel/AaluCarouselLayout.h"
 #include "fontIds.h"
 #include "util/BookProgress.h"
 
@@ -98,6 +99,10 @@ void HomeActivity::activateMenuItem(const int menuIndex) {
 }
 
 bool HomeActivity::isFlatHome() const { return UITheme::getInstance().getTheme().homeLayout() == HomeLayout::Flat; }
+
+bool HomeActivity::isCarouselHome() const {
+  return UITheme::getInstance().getTheme().homeLayout() == HomeLayout::Carousel;
+}
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
   recentBooks.clear();
@@ -413,6 +418,10 @@ void HomeActivity::loop() {
     loopFlat();
     return;
   }
+  if (isCarouselHome()) {
+    loopCarousel();
+    return;
+  }
 
   // Cover grid home splits navigation by button group (see below); the flat
   // next/previous cycle is for the classic list home only.
@@ -548,6 +557,10 @@ void HomeActivity::loop() {
 void HomeActivity::render(RenderLock&&) {
   if (isFlatHome()) {
     renderFlat();
+    return;
+  }
+  if (isCarouselHome()) {
+    renderCarousel();
     return;
   }
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -908,9 +921,9 @@ void HomeActivity::loopFlat() {
   char const* labels[kMaxHomeMenuItems];
   UIIcon icons[kMaxHomeMenuItems];
   const int menuCount = homeMenuItems(labels, icons);
-  const Rect band = GUI.flatHomeMenuBand(content);
-  const Rect firstTile = GUI.flatHomeMenuTileRect(band, 0, menuCount);
-  const int tileStep = menuCount > 1 ? GUI.flatHomeMenuTileRect(band, 1, menuCount).x - firstTile.x : firstTile.width;
+  const Rect band = GUI.homeMenuBand(content);
+  const Rect firstTile = GUI.homeMenuTileRect(band, 0, menuCount);
+  const int tileStep = menuCount > 1 ? GUI.homeMenuTileRect(band, 1, menuCount).x - firstTile.x : firstTile.width;
   const auto menuTouch = mappedInput.colTouch(column, firstTile.x, std::max(1, tileStep), menuCount, firstTile.y,
                                               firstTile.y + firstTile.height, firstTile.width);
   if (menuTouch != MappedInputManager::RowTouch::None) {
@@ -950,7 +963,196 @@ void HomeActivity::renderFlat() {
   UIIcon menuIcons[kMaxHomeMenuItems];
   const int menuCount = homeMenuItems(menuLabels, menuIcons);
   GUI.drawButtonMenu(
-      renderer, GUI.flatHomeMenuBand(content), menuCount, selectorIndex - flatRowBase(2),
+      renderer, GUI.homeMenuBand(content), menuCount, selectorIndex - flatRowBase(2),
+      [&menuLabels](int index) { return std::string(menuLabels[index]); },
+      [&menuIcons](int index) { return menuIcons[index]; });
+
+  const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
+                                            tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+
+  renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  firstRenderDone = true;
+
+  if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
+    loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
+  }
+}
+
+// --- Carousel home ---------------------------------------------------------------
+// See BaseTheme::HomeLayout: the flow, its title and the menu band are the
+// theme's; the recents and the navigation are here. The boots are the raw
+// recents -- no series grouping -- so the flow is a flow of books, not stacks.
+
+int HomeActivity::carouselCoverCount() const {
+  const int count = static_cast<int>(recentBooks.size());
+  return count < AaluCarouselLayout::kVisibleCovers ? count : AaluCarouselLayout::kVisibleCovers;
+}
+
+int HomeActivity::carouselFocusRow(const int selector) const { return selector < carouselCoverCount() ? 0 : 1; }
+
+int HomeActivity::carouselRowBase(const int row) const { return row <= 0 ? 0 : carouselCoverCount(); }
+
+int HomeActivity::carouselRowItemCount(const int row) const {
+  if (row == 0) return carouselCoverCount();
+  char const* labels[kMaxHomeMenuItems];
+  UIIcon icons[kMaxHomeMenuItems];
+  return homeMenuItems(labels, icons);
+}
+
+void HomeActivity::moveCarouselFocus(const int dRow, const int dCol) {
+  constexpr int kRows = 2;  // cover flow, menu band
+  if (dRow != 0) {
+    int row = carouselFocusRow(selectorIndex);
+    for (int step = 0; step < kRows; ++step) {
+      row = (row + dRow + kRows) % kRows;
+      if (carouselRowItemCount(row) > 0) {
+        selectorIndex = carouselRowBase(row);
+        // The flow's centre cover moves with the row, so the band snapshot is
+        // stale the moment the selection does.
+        coverBufferStored = false;
+        requestUpdate();
+        return;
+      }
+    }
+    return;
+  }
+  if (dCol == 0) return;
+  const int row = carouselFocusRow(selectorIndex);
+  const int count = carouselRowItemCount(row);
+  if (count <= 1) return;
+  const int base = carouselRowBase(row);
+  // Wraps at both ends: the cover flow wraps, and so does the menu band.
+  selectorIndex = base + ((selectorIndex - base + count + dCol) % count);
+  if (row == 0) {
+    carouselCenter = selectorIndex;
+    coverBufferStored = false;
+  }
+  requestUpdate();
+}
+
+void HomeActivity::activateCarouselSelection() {
+  // Release the cover snapshot before leaving home: the sub-activities are
+  // heap-hungry, and the band is repainted on the way back anyway.
+  freeCoverBuffer();
+  if (carouselFocusRow(selectorIndex) == 0) {
+    if (selectorIndex < static_cast<int>(recentBooks.size())) onRecentBookSelected(recentBooks[selectorIndex].path);
+    return;
+  }
+  activateMenuItem(selectorIndex - carouselRowBase(1));
+}
+
+void HomeActivity::loopCarousel() {
+  // Back keeps the classic home's shortcut: open the most recently read book.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && !recentBooks.empty()) {
+    onRecentBookSelected(recentBooks.front().path);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    activateCarouselSelection();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+    moveCarouselFocus(-1, 0);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+    moveCarouselFocus(+1, 0);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    moveCarouselFocus(0, -1);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    moveCarouselFocus(0, +1);
+    return;
+  }
+
+  // Touch: the flow's slots, then the menu band. Every band comes from the
+  // theme's geometry, so a tap lands on the cover or tile that was painted. The
+  // slots overlap, so the centre cover is tested first and the far slots last --
+  // the same order the painter stacks them in.
+  const Rect content = UITheme::getInstance().getContentArea(renderer);
+  const int count = carouselCoverCount();
+  int column = -1;
+  const auto applyTouch = [this](const int selector, const MappedInputManager::RowTouch touch) {
+    if (touch == MappedInputManager::RowTouch::Tap) {
+      selectorIndex = selector;
+      carouselCenter = selector;
+      haptic_feedback::touchAction();
+      activateCarouselSelection();
+    } else if (touch == MappedInputManager::RowTouch::Down && selectorIndex != selector) {
+      selectorIndex = selector;
+      carouselCenter = selector;
+      coverBufferStored = false;
+      requestUpdate();
+    }
+  };
+
+  static constexpr int kSlotOrder[5] = {0, -1, 1, -2, 2};
+  for (const int offset : kSlotOrder) {
+    if (offset != 0 && (offset >= count || -offset >= count)) continue;
+    const Rect slot = GUI.carouselHomeSlotRect(content, offset, renderer);
+    if (slot.width <= 0 || slot.height <= 0) continue;
+    const int index = ((carouselCenter + offset) % count + count) % count;
+    const auto touch =
+        mappedInput.colTouch(column, slot.x, std::max(1, slot.width), 1, slot.y, slot.y + slot.height, slot.width);
+    if (touch != MappedInputManager::RowTouch::None) {
+      applyTouch(index, touch);
+      return;
+    }
+  }
+
+  char const* labels[kMaxHomeMenuItems];
+  UIIcon icons[kMaxHomeMenuItems];
+  const int menuCount = homeMenuItems(labels, icons);
+  const Rect band = GUI.homeMenuBand(content);
+  const Rect firstTile = GUI.homeMenuTileRect(band, 0, menuCount);
+  const int tileStep = menuCount > 1 ? GUI.homeMenuTileRect(band, 1, menuCount).x - firstTile.x : firstTile.width;
+  const auto menuTouch = mappedInput.colTouch(column, firstTile.x, std::max(1, tileStep), menuCount, firstTile.y,
+                                              firstTile.y + firstTile.height, firstTile.width);
+  if (menuTouch != MappedInputManager::RowTouch::None) {
+    applyTouch(carouselRowBase(1) + column, menuTouch);
+  }
+}
+
+void HomeActivity::renderCarousel() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto pageWidth = renderer.getScreenWidth();
+  const Rect content = UITheme::getInstance().getContentArea(renderer);
+
+  renderer.clearScreen();
+
+  // A snapshot from the other output polarity holds the other byte form (night
+  // mode keeps images pre-inverted): redraw it instead of pasting it back.
+  if (coverBufferStored && coverBufferInverted != display.isInverted()) {
+    freeCoverBuffer();
+    coverRendered = false;
+  }
+  bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
+
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
+                 nullptr, false);
+
+  // Record the band before the theme paints into it: storeCoverBuffer()
+  // snapshots exactly this region.
+  const Rect coverBand = GUI.carouselHomeCoverBand(content, renderer);
+  coverRectX = coverBand.x;
+  coverRectY = coverBand.y;
+  coverRectW = coverBand.width;
+  coverRectH = coverBand.height;
+  const bool coverFocused = carouselFocusRow(selectorIndex) == 0;
+  GUI.drawCarouselHomeCover(renderer, content, recentBooks, carouselCenter, coverFocused, coverRendered,
+                            coverBufferStored, bufferRestored, std::bind(&HomeActivity::storeCoverBuffer, this));
+
+  char const* menuLabels[kMaxHomeMenuItems];
+  UIIcon menuIcons[kMaxHomeMenuItems];
+  const int menuCount = homeMenuItems(menuLabels, menuIcons);
+  GUI.drawButtonMenu(
+      renderer, GUI.homeMenuBand(content), menuCount, coverFocused ? -1 : selectorIndex - carouselRowBase(1),
       [&menuLabels](int index) { return std::string(menuLabels[index]); },
       [&menuIcons](int index) { return menuIcons[index]; });
 

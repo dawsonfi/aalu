@@ -1,6 +1,7 @@
 #pragma once
 
 #include "components/HomeRenderer.h"
+#include "components/themes/aalu-home/AaluHomeLayout.h"
 
 // Geometry of the AALU Flat home: a hero card, a single row of three cover
 // tiles, and the four-tile menu band, arranged over the panel's content area.
@@ -22,15 +23,18 @@ constexpr int kThumbTitleGap = 6;      // cover to title label
 constexpr int kThumbTitleLines = 2;    // title label wraps to at most two lines
 constexpr int kThumbColumns = 3;
 
-// The menu band is chrome, not part of the scaled band: it keeps its height and
-// bottom anchor on every panel. kRuleInset insets both the menu band's rules
-// and the divider between the hero and the thumbnail row, so every rule on the
-// screen lines up.
-constexpr int kMenuBandHeight = 80;
-constexpr int kRuleInset = 16;
-constexpr int kMenuTileGap = 8;
-constexpr int kMenuIconSize = 32;
-constexpr int kMenuIconLabelGap = 6;
+// The menu band is AALU's home chrome, shared with the Carousel home; its
+// numbers and its tile split live in AaluHomeLayout and are re-exported here,
+// so a caller that reads the flat band and the menu band it sits above has one
+// header. kRuleInset insets both the menu band's rules and the divider between
+// the hero and the thumbnail row, so every rule on the screen lines up.
+using AaluHomeLayout::kMenuBandHeight;
+using AaluHomeLayout::kMenuIconLabelGap;
+using AaluHomeLayout::kMenuIconSize;
+using AaluHomeLayout::kMenuTileGap;
+using AaluHomeLayout::kRuleInset;
+using AaluHomeLayout::MenuTile;
+using AaluHomeLayout::menuTile;
 
 // Hero + divider gap + one thumbnail tile with its wrapped title, at scale 100
 // for a title line of `lineHeight`. Of the space above the menu band, this is
@@ -101,20 +105,6 @@ constexpr int thumbRowX(const int contentWidth, const int thumbWidth, const int 
 // Left edge of one thumbnail tile relative to the content area.
 constexpr int thumbTileX(const int contentWidth, const int thumbWidth, const int thumbGap, const int index) {
   return thumbRowX(contentWidth, thumbWidth, thumbGap) + index * (thumbWidth + thumbGap);
-}
-
-// Left edge and width of one menu tile. The band's entries split the space
-// between the rule insets evenly, so four destinations and five (with the
-// Plugins/OPDS slot configured) both fit.
-struct MenuTile {
-  int x;
-  int width;
-};
-
-constexpr MenuTile menuTile(const int bandX, const int bandWidth, const int index, const int count) {
-  const int totalGaps = kMenuTileGap * (count - 1);
-  const int width = (bandWidth - kRuleInset * 2 - totalGaps) / count;
-  return MenuTile{bandX + kRuleInset + index * (width + kMenuTileGap), width};
 }
 
 }  // namespace AaluFlatLayout

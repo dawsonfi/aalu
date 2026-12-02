@@ -41,6 +41,7 @@ static_assert(legacyTheme::RECENT6 == 3, "AALU's RECENT6 was index 3");
 static_assert(legacyTheme::COVER_GRID == CrossPointSettings::COVER_GRID, "upstream's Cover Grid is still index 4");
 static_assert(legacyTheme::AALU == CrossPointSettings::AALU, "AALU keeps index 5");
 static_assert(legacyTheme::AALU_FLAT == CrossPointSettings::AALU_FLAT, "AALU Flat is appended as index 6");
+static_assert(legacyTheme::AALU_CAROUSEL == CrossPointSettings::AALU_CAROUSEL, "AALU Carousel is appended as index 7");
 
 void CrossPointSettings::validateFrontButtonMapping(CrossPointSettings& settings) {
   const uint8_t mapping[] = {settings.frontButtonBack, settings.frontButtonConfirm, settings.frontButtonLeft,

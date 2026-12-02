@@ -152,10 +152,11 @@ enum UIIcon {
 
 // Home layouts a theme can draw. Classic is the cover card above a vertical
 // menu list; Flat is a hero card above a single thumbnail row above a
-// horizontal menu band. HomeActivity derives its navigation model and its touch
-// bands from the theme's layout, so the hit targets always match the drawn
-// tiles (the same contract getMenuRowHeight() has for the classic list).
-enum class HomeLayout { Classic, Flat };
+// horizontal menu band; Carousel is a five-cover flow above the same menu band.
+// HomeActivity derives its navigation model and its touch bands from the
+// theme's layout, so the hit targets always match the drawn tiles (the same
+// contract getMenuRowHeight() has for the classic list).
+enum class HomeLayout { Classic, Flat, Carousel };
 
 // One tile of the flat home: the hero card at index 0, the thumbnail row after
 // it. RecentBook carries no series fields (the F2 shelf keeps them in the
@@ -337,16 +338,31 @@ class BaseTheme {
   // so the drawn tiles and the touch bands cannot drift apart.
   // `content` is UITheme::getContentArea()'s rect.
   virtual Rect flatHomeCoverBand(const Rect&, const GfxRenderer&) const { return Rect{}; }
-  virtual Rect flatHomeMenuBand(const Rect&) const { return Rect{}; }
   virtual Rect flatHomeHeroRect(const Rect&, const GfxRenderer&) const { return Rect{}; }
   virtual Rect flatHomeThumbRect(const Rect&, int, int, const GfxRenderer&) const { return Rect{}; }
-  virtual Rect flatHomeMenuTileRect(const Rect&, int, int) const { return Rect{}; }
+  // The horizontal menu band is shared by every home layout that draws one
+  // (Flat, Carousel); HomeActivity builds its touch tiles from these, so a tap
+  // lands on the tile drawButtonMenu() painted.
+  virtual Rect homeMenuBand(const Rect&) const { return Rect{}; }
+  virtual Rect homeMenuTileRect(const Rect&, int, int) const { return Rect{}; }
   // Paints the flat home's hero card, thumbnail row and the divider between
   // them into `content`, then the focus outline for `selectorIndex` (0 = hero,
   // 1..len(tiles)-1 = thumbnail). The menu band is drawn by drawButtonMenu().
   // `tiles` always has the hero at index 0; only tiles[1..] are the row.
   virtual void drawFlatHomeCover(GfxRenderer&, const Rect&, const std::vector<FlatHomeTile>&, int, bool&, bool&, bool&,
                                  std::function<bool()>) const {}
+  // Geometry of the carousel home. Only consulted when homeLayout() is
+  // Carousel; drawCarouselHomeCover() paints through these same functions.
+  // carouselHomeCoverBand() is the snapshot region: the flow and the title
+  // beneath it, not the menu band. carouselHomeSlotRect() is the bbox of the
+  // slot `offset` places away from the centre cover (-2..+2; 0 = centre).
+  virtual Rect carouselHomeCoverBand(const Rect&, const GfxRenderer&) const { return Rect{}; }
+  virtual Rect carouselHomeSlotRect(const Rect&, int, const GfxRenderer&) const { return Rect{}; }
+  // Paints the cover flow (raw recents, no series grouping) with the book at
+  // `centerIndex` centred, its reading progress and its title beneath it, then
+  // the focus outline around the centre cover when `focused`.
+  virtual void drawCarouselHomeCover(GfxRenderer&, const Rect&, const std::vector<RecentBook>&, int, bool, bool&, bool&,
+                                     bool&, std::function<bool()>) const {}
 
   // Shared constants and helpers for battery drawing (used by all themes)
   static constexpr int batteryPercentSpacing = 4;
