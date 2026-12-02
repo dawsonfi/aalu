@@ -22,9 +22,18 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/blocks.h"
+#include "components/icons/book.h"
 #include "components/icons/bookmark.h"
 #include "components/icons/cover.h"
+#include "components/icons/folder.h"
 #include "components/icons/headerIcons.h"
+#include "components/icons/hotspot.h"
+#include "components/icons/library.h"
+#include "components/icons/recent.h"
+#include "components/icons/settings2.h"
+#include "components/icons/transfer.h"
+#include "components/icons/wifi.h"
 #include "fontIds.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
@@ -39,6 +48,39 @@ constexpr int bookmarkStatusIconWidth = 16;
 constexpr int bookmarkStatusIconHeight = 14;
 constexpr int bookmarkStatusIconGap = 4;
 constexpr int bookmarkStatusIconTopCrop = 2;
+constexpr int kMenuIconSize = 32;
+constexpr int kMenuIconInset = 8;
+constexpr int kMenuIconGap = 8;
+
+// Same UIIcon -> asset mapping the Lyra and AALU home menus use.
+const uint8_t* iconForName(const UIIcon icon) {
+  switch (icon) {
+    case UIIcon::Folder:
+      return FolderIcon;
+    case UIIcon::Book:
+      return BookIcon;
+    case UIIcon::Recent:
+      return RecentIcon;
+    case UIIcon::Settings:
+      return Settings2Icon;
+    case UIIcon::Transfer:
+      return TransferIcon;
+    case UIIcon::Library:
+      return LibraryIcon;
+    case UIIcon::Plugins:
+      return BlocksIcon;
+    case UIIcon::Wifi:
+      return WifiIcon;
+    case UIIcon::Hotspot:
+      return HotspotIcon;
+    case UIIcon::Bookmark:
+      return BookmarkIcon;
+    case UIIcon::Blocks:
+      return BlocksIcon;
+    default:
+      return nullptr;
+  }
+}
 
 void drawBookmarkStatusIcon(const GfxRenderer& renderer, const int x, const int y) {
   constexpr int bytesPerRow = bookmarkStatusIconWidth / 8;
@@ -788,6 +830,8 @@ int BaseTheme::getMenuRowHeight(const GfxRenderer&) const { return UITheme::getI
 void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                                const std::function<std::string(int index)>& buttonLabel,
                                const std::function<UIIcon(int index)>& rowIcon) const {
+  const int tileX = rect.x + BaseMetrics::values.contentSidePadding;
+  const int tileWidth = rect.width - BaseMetrics::values.contentSidePadding * 2;
   for (int i = 0; i < buttonCount; ++i) {
     const int tileY = BaseMetrics::values.verticalSpacing + rect.y +
                       static_cast<int>(i) * (BaseMetrics::values.menuRowHeight + BaseMetrics::values.menuSpacing);
@@ -795,17 +839,28 @@ void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
     const bool selected = selectedIndex == i;
 
     if (selected) {
-      renderer.fillRect(rect.x + BaseMetrics::values.contentSidePadding, tileY,
-                        rect.width - BaseMetrics::values.contentSidePadding * 2, BaseMetrics::values.menuRowHeight);
+      renderer.fillRect(tileX, tileY, tileWidth, BaseMetrics::values.menuRowHeight);
     } else {
-      renderer.drawRect(rect.x + BaseMetrics::values.contentSidePadding, tileY,
-                        rect.width - BaseMetrics::values.contentSidePadding * 2, BaseMetrics::values.menuRowHeight);
+      renderer.drawRect(tileX, tileY, tileWidth, BaseMetrics::values.menuRowHeight);
+    }
+
+    int textLeft = rect.x;
+    const uint8_t* icon = rowIcon != nullptr ? iconForName(rowIcon(i)) : nullptr;
+    if (icon != nullptr) {
+      const int iconX = tileX + kMenuIconInset;
+      const int iconY = tileY + (BaseMetrics::values.menuRowHeight - kMenuIconSize) / 2;
+      // drawIcon inks black only, so the glyph needs its own white ground to
+      // stay legible under the selected row's black fill.
+      if (selected) renderer.fillRect(iconX, iconY, kMenuIconSize, kMenuIconSize, false);
+      renderer.drawIcon(icon, iconX, iconY, kMenuIconSize);
+      textLeft = iconX + kMenuIconSize + kMenuIconGap;
     }
 
     std::string labelStr = buttonLabel(i);
     const char* label = labelStr.c_str();
     const int textWidth = renderer.getTextWidth(UI_10_FONT_ID, label);
-    const int textX = rect.x + (rect.width - textWidth) / 2;
+    // Centred as before, but never so far left that it runs into the icon.
+    const int textX = std::max(textLeft, rect.x + (rect.width - textWidth) / 2);
     const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
     const int textY =
         tileY + (BaseMetrics::values.menuRowHeight - lineHeight) / 2;  // vertically centered assuming y is top of text
