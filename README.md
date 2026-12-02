@@ -46,7 +46,7 @@ The X3 and the X4 share the combined `x3-x4` image: both report the `x4` board t
 
 ### Version, releases and updates
 
-AALU's version is `[aalu] version` in `platformio.ini`, surfaced to the firmware as `-DAALU_VERSION`. That is the one number the firmware shows and reports: the boot screen, the Settings header, **About**, the crash report, the plugin API's `{firmware_version}` and the `/api/status` web endpoint. The OTA updater compares a release against it too. (`[crosspoint] version` keeps upstream's `2.1.0` for provenance and as upstream's dev-build identifier; the firmware no longer displays it.)
+AALU's version is `[aalu] version` in `platformio.ini`, surfaced to the firmware as `-DAALU_VERSION`. That is the one number the firmware shows and reports: the boot screen, the Settings header, **About**, the crash report, the plugin API's `{firmware_version}` and the `/api/status` web endpoint. The OTA updater compares a release against it too. (`[crosspoint] version` keeps upstream's `2.1.0` for provenance and as upstream's build identifier in dev builds; no screen, API response or crash report shows it.)
 
 Bumping `[aalu] version` *is* the release trigger: when CI on `master` goes green and no `v<version>` tag exists yet, `.github/workflows/release.yml` builds the nine assets and publishes the tag `v<version>` with them attached. The tag keeps its `v`; the asset names do not — `v4.0.0` publishes `aalu-4.0.0-<device>.bin`.
 
