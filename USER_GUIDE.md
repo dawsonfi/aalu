@@ -94,7 +94,7 @@ If the frontlight doesn't come back on after the device wakes from sleep, check 
 To turn the device on or off, **press and hold the Power button for approximately half a second**.
 In the **[Controls Settings](#363-controls)** you can configure the power button to turn the device off with a short press instead of a long one.
 
-To reboot the device (for example after a firmware update or if it's frozen), press and release the Reset button, and then quickly press and hold the Power button for a few seconds.
+To reboot the device (for example after a firmware update or if it's frozen), press and release the Reset button, and then quickly press and hold the Power button for a few seconds. The boot screen is AALU-branded: the AALU wordmark sits above the booting text, with the firmware version (`AALU_VERSION`) along the bottom edge.
 
 ### First Launch
 
@@ -110,6 +110,8 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 ### 3.1 Home Screen
 
 The Home screen is the main entry point to the firmware. From here you can navigate to **[Reading Mode](#4-reading-mode)** with the most recently read book, **[Browse Files](#33-browse-files-screen)**, the **[Library](#34-library-screen)**, **[File Transfer](#35-file-transfer-screen)**, or **[Settings](#36-settings)**.
+
+AALU draws its wordmark in the centre of the header strip, between the clock and the battery.
 
 When saved reading progress is available, Lyra shows the percentage and a progress bar below the book title and author.
 
@@ -128,26 +130,17 @@ The Browse Files screen acts as a file and folder browser. The full path to the 
 
 ### 3.4 Library Screen
 
-The Library indexes up to 4,096 supported books on the SD card and shows their titles and authors without requiring you to remember their folders. Its three tabs provide different views. An arrow beside the active tab shows the sort direction:
+The **Library** entry opens AALU's **bookshelf**: a cover grid of every supported book on the SD card. Books that share series metadata — or that sit in the same folder without declaring conflicting series — collapse into a single **stack tile** with a count badge showing how many books it holds. A cover carries a thin progress bar while you are partway through its book.
 
-- **Recent** shows the books you opened most recently (up to ten) at the top, followed by the rest of the library ordered by when each file arrived on the card. Down shows the newest first; up shows the oldest files first, without the opened books on top. With **Hide New Files in Recent** turned on, the tab lists only the books you opened: down shows the most recently opened first, and up shows the least recently opened first. The setting applies only while no search is active; search results include books you have not opened.
-- **Title** groups books by the first letter of the title. Up sorts A-Z and down sorts Z-A. Titles beginning with numbers or punctuation appear under `#`; letters from non-English scripts, including Hebrew, have their own groups.
-- **Author** groups books by author. Up sorts A-Z and down sorts Z-A.
+- **Move:** Use **Up/Down** or **Left/Right** to move one tile at a time.
+- **Open:** Press **Confirm** on a book to start reading it. On a stack, **Confirm** opens the **series viewer**, which lists the series' books in series order; press **Back** there to return to the shelf.
+- **Delete a book:** Hold **Confirm** on a single-book tile to delete that book, then confirm.
+- **Refresh:** Hold **Back** to re-walk the SD card and rebuild the shelf. A short press of **Back** returns to the Home screen.
 
-`My Clippings.txt` and `crash_report.txt` are not listed in the Library. They remain available in the file browser.
+The shelf reads a cache built on its first open and re-walked only on a cold open or after a manual refresh, so opening it is instant. **Settings → Library → Refresh Library** rebuilds it from anywhere. The **[Browse Files](#33-browse-files-screen)** entry is a plain folder browser for the same card.
 
-On a button-only device:
-
-- Use **Up/Down** or **Left/Right** to move one row at a time. Hold a direction to move a page at a time.
-- Press **Confirm** to open the selected book.
-- Press **Back** from the book list to focus the tabs. While the tabs are focused, press **Confirm** to switch to the next tab, hold **Confirm** to reverse the sort direction, press **Up** to open Search, or press **Down** to return to the list.
-- In the Recent view, hold **Confirm** on a book to open its options: **Open**, **Remove from Recents** (opened books only), **Delete**, and **Refresh Library**.
-- In the Title or Author views, hold **Confirm** on a book to collapse the list to its letter or author groups. The matching group remains selected. Press **Confirm** to enter a group, or **Back** to restore the exact book and position you came from.
-- While a search is active in the Title or Author views, hold **Confirm** on a book to delete it. Press **Back** to clear the search.
-
-On a touch device, tap tabs, books, and the Search icon directly. Tap the active tab again to reverse its sort direction. Swipe up or down to scroll. Long-press a book in the Recent view to open its options. Long-press a book in a Title or Author view to collapse to the group list, then tap a group to expand it. Swipe a row sideways to reveal a delete button. Tap the refresh icon in the header to rebuild the index.
-
-The index is created automatically the first time the Library is opened, and it is rebuilt after books are added through file transfer. To pick up other file changes or updated metadata, choose **Refresh Library** from a Recent book's options, or tap the refresh icon on a touch device. **Settings → Library → Refresh Library** does the same from any device, including when the Library shows no books. The **Use Book Metadata** setting controls whether the index reads titles and authors stored inside books.
+> [!NOTE]
+> Upstream CrossPoint's indexed **Library** list — title/author search, recently-added and alphabetical views, and sortable grouping — is not reachable in AALU; the Library entry is the bookshelf.
 
 ### 3.5 File Transfer Screen
 
@@ -261,6 +254,9 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Lyra" - The new theme for Crosspoint featuring rounded elements and menu icons
   - "Lyra Extended" - Lyra, but displays 3 books instead of 1 on the **[Home Screen](#31-home-screen)**
   - "RoundedRaff" - A rounded theme with additional visual styling
+  - "Cover Grid" - A Home screen of book covers in a grid
+  - "AALU" (default) - The AALU look with the flat home: a hero cover, a row of thumbnails, and the bottom menu
+  - "AALU Carousel" - The AALU look with a cover-flow home
 
 - **UI Font**: Choose the font used for menus, library titles, and other interface text. See [Menu Fonts](docs/sd-card-fonts.md#menu-fonts) for supported files and sizes.
 
@@ -370,11 +366,11 @@ Side buttons, and Taps and gestures where supported by the device. See the
 
 - **Clear Reading Cache** (**Settings → Reader**): Clear the internal SD card cache.
 
-- **Use book metadata**: Read the title and author stored inside each book when the Library index is rebuilt. When disabled or unavailable, the Library uses the filename.
+- **Use book metadata**: Read the title and author stored inside each book when the Library shelf is rebuilt. When disabled or unavailable, the shelf uses the filename.
 
-- **Refresh Library** (**Settings → Library**): Rescan the SD card for books while preserving the arrival history of books already in the index.
+- **Refresh Library** (**Settings → Library**): Re-walk the SD card and rebuild the Library shelf.
 
-- **Check for updates**: Check for Crosspoint firmware updates over Wi-Fi. Firmware can also be updated without a USB connection by placing a `firmware.bin` file on the SD card. Neither option is available on the BOOX Picco, which is updated over USB.
+- **Check for updates**: Check for AALU firmware updates over Wi-Fi. Firmware can also be updated without a USB connection by placing a firmware image on the SD card and installing it from **Settings → System**. Neither option is available on the BOOX Picco, which is updated over USB.
 
 - **Plugins** (**Settings → Connectivity**): Enable or disable SD-card plugins. Clean installs start disabled; upgrades with existing plugins are kept enabled automatically. Disabling plugins leaves all plugin files on the SD card but stops plugin discovery and execution until they are enabled again.
   - Enabling plugins immediately adds **Plugins** to the Home screen, even when no plugins are installed yet. Sideloaded SD-card plugins work without Plugin Hub.
@@ -703,6 +699,7 @@ See [docs/dictionary.md](docs/dictionary.md) for supported formats, setup, and w
 ### System Navigation
 
 * **Return to Home:** Press the **Back** button to close the book and return to the **[Home](#31-home-screen)** screen.
+* **Return to a series stack:** When the book was opened from a series stack on the **[Library](#34-library-screen)** shelf, a short press of **Back** returns to that stack instead of Home.
 * **Return to Browse Files:** Press and hold the **Back** button to close the book and return to the **[Browse Files](#33-browse-files-screen)** screen.
 * **Reader Menu:** Press **Confirm** to open the **[Reader Menu](#5-reader-menu)**, which includes chapter navigation, reading options, and more.
 * **Long-press Confirm (configurable):** Holding **Confirm** runs the function chosen by the **Menu long press** setting in **[Controls Settings](#363-controls)** — including bookmarks, KOReader Sync, dictionary lookup, or clipping selection. A short press always opens the Reader Menu.

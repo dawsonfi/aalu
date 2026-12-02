@@ -16,6 +16,42 @@ Check [our Devices page](https://crosspointreader.com/devices) for the full list
 
 > If you're planning to buy an Xteink device, consider purchasing an **X3/X4 Developer Edition** through https://crosspointreader.com. CrossPoint receives a small share of each sale, helping fund development costs.
 
+## AALU
+
+This repository builds **AALU** (`dawsonfi/aalu`), a personal fork of CrossPoint Reader. It tracks upstream's tree and re-applies a small set of additions on top, so everything above still ships here. AALU adds:
+
+- **Seven UI themes** — Classic, Lyra, Lyra Extended, RoundedRaff, Cover Grid, **AALU** and **AALU Carousel** (Settings → Display → UI Theme). AALU is the default: the AALU look with the flat home. AALU Carousel is the cover-flow home.
+
+- **A bookshelf with series grouping** — the **Library** entry opens a cover-grid shelf of every book on the card. Books that share series metadata collapse into one stack tile with a count badge; **Confirm** opens a stack to list its members in reading order, and **Back** returns to that stack. The folder browser keeps its own **Browse Files** entry.
+
+- **AALU branding** — the AALU wordmark on the boot screen and in the home header strip.
+
+### Devices
+
+`.github/workflows/release.yml` builds one asset per device and attaches nine to each release. **None of these targets has been flashed by this repository's workflow — the whole matrix is build-verified only.** CI compiles each family's development env on every PR; a release builds each one's `-gh_release` env.
+
+| Device | Release asset | Release env |
+| --- | --- | --- |
+| Xteink X3 + X4 (one combined ESP32-C3 image) | `aalu-<version>-x3-x4.bin` | `gh_release` |
+| Seeed reTerminal Sticky | `aalu-<version>-sticky.bin` | `sticky-gh_release` |
+| Xteink X4 Pro | `aalu-<version>-x4pro.bin` | `x4pro-gh_release` |
+| Xteink X4 Classic | `aalu-<version>-x4c.bin` | `x4c-gh_release` |
+| M5Stack Paper Mono | `aalu-<version>-papermono.bin` | `papermono-gh_release` |
+| Metalio E-Ink 4 | `aalu-<version>-metalio_eink4.bin` | `metalio_eink4-gh_release` |
+| EEGOREAD A4 | `aalu-<version>-eego_a4.bin` | `eego_a4-gh_release` |
+| Boox Picco | `aalu-<version>-picco.bin` | `picco-gh_release` |
+| OnePage Reader | `aalu-<version>-onepage.bin` | `onepage-gh_release` |
+
+The X3 and the X4 share the combined `x3-x4` image: both report the `x4` board tag, and the updater asks for `aalu-<version>-x3-x4.bin` for either.
+
+### Version, releases and updates
+
+AALU's version is `[aalu] version` in `platformio.ini`, surfaced to the firmware as `-DAALU_VERSION`. (`[crosspoint] version` carries upstream's `2.1.0` for provenance; the OTA updater compares a release against `AALU_VERSION`, not that.)
+
+Bumping `[aalu] version` *is* the release trigger: when CI on `master` goes green and no `v<version>` tag exists yet, `.github/workflows/release.yml` builds the nine assets and publishes the tag `v<version>` with them attached. The tag keeps its `v`; the asset names do not — `v4.0.0` publishes `aalu-4.0.0-<device>.bin`.
+
+The on-device updater (the firmware-update check in **Settings**, and the confirmation screen it opens) reads the release's assets for the name built from the tag with its leading `v` stripped plus the board's device token, then compares the release against `AALU_VERSION` to decide whether to install.
+
 ## What can CrossPoint do?
 
 - **Reader engine**: EPUB 2/3 rendering with embedded-style option, image handling, hyphenation, kerning, adaptive table layouts, native CJK ruby annotations, chapter navigation, footnotes, bookmarks, dictionary lookups ([StarDict](docs/dictionary.md)), go-to-percent, auto page turn, orientation control, focus reading, KOReader progress sync and more.
@@ -36,7 +72,7 @@ Check [our Devices page](https://crosspointreader.com/devices) for the full list
 
 - **USB Drive mode (X4Pro)**: access the SD card as USB mass storage.
 
-- **Library workflow**: indexed title/author search, recently-added and alphabetical views, multilingual grouping, folder browser, recent books, and SD-cache management.
+- **Library workflow**: a folder browser, recent books, and AALU's cover-grid bookshelf — the **Library** entry — which groups a series into one stack tile and opens it to the series in reading order.
 
 - **Wireless workflows**:
   
@@ -50,7 +86,7 @@ Check [our Devices page](https://crosspointreader.com/devices) for the full list
   - OPDS browser with saved servers (up to 8), search, pagination, and direct download; hold Back for one second and release in a catalog to return to the main menu
   - OTA update checks and installs from GitHub releases
 
-- **Customization**: night mode, multiple themes (Classic, Lyra, Lyra Extended, RoundedRaff), sleep screen modes including transparent overlays, front/side button remapping, status bar controls, power-button behavior, refresh cadence, and more.
+- **Customization**: night mode, multiple themes (Classic, Lyra, Lyra Extended, RoundedRaff, Cover Grid, AALU, AALU Carousel), sleep screen modes including transparent overlays, front/side button remapping, status bar controls, power-button behavior, refresh cadence, and more.
 
 - **Localization**: 34 UI languages and counting, including CJK font fallback and RTL support.
 
