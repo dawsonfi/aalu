@@ -9,7 +9,8 @@
 # Every entry here must have a matching FREEINK_DEVICE_* in our platformio.ini:
 # a profile the firmware has no device for cannot build.
 #
-#   sim_profiles.sh list          name<TAB>description, one per line
+#   sim_profiles.sh list [--all]  name<TAB>description, one per device; --all also
+#                                 lists the controller and capability variants
 #   sim_profiles.sh env [NAME]    PlatformIO env for NAME (default profile if empty)
 #   sim_profiles.sh default       name of the profile used when DEVICE is empty
 #   sim_profiles.sh menu          interactive picker on stdout; refuses when
@@ -81,7 +82,11 @@ die_unknown() {
 }
 
 list() {
-  profiles | cut -f1,2
+  if [ "${1:-}" = "--all" ]; then
+    profiles | cut -f1,2
+    return
+  fi
+  profiles | awk -F'\t' '$1 !~ /_uc[0-9]+$/ && $1 !~ /_no_frontlight$/ { print $1 "\t" $2 }'
 }
 
 interactive() {
@@ -139,7 +144,7 @@ EOF
 
 command=${1:-list}
 case "$command" in
-  list) list ;;
+  list) list "${2:-}" ;;
   default) echo "$DEFAULT_PROFILE" ;;
   env)
     name=${2:-$DEFAULT_PROFILE}

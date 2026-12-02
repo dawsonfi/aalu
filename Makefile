@@ -15,7 +15,7 @@ help:
 	@echo "  make emulator          Ask for a profile at a terminal, then build and launch it"
 	@echo "  make sim               Same as make emulator (asks at a terminal, default $(SIM_PROFILE))"
 	@echo "  make sim DEVICE=<name> Build and launch a device profile (see make sim-list)"
-	@echo "  make sim-list          List the simulator device profiles"
+	@echo "  make sim-list          List the simulator device profiles (ALL=1 adds controller variants)"
 	@echo "  make sim-menu          Pick a profile interactively, then build and launch it"
 	@echo "  make sim-build         Build only — produces .pio/build/<env>/program"
 	@echo "  make sim-clean         Wipe simulator build caches and on-disk SD-card cache"
@@ -50,7 +50,7 @@ sim-build:
 	pio run -e $(SIM_ENV)
 
 sim-list:
-	@$(PROFILES) list
+	@$(PROFILES) list $(if $(ALL),--all)
 
 sim-menu:
 	@$(EXPORT_SIM_TTY) \
