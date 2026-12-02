@@ -114,7 +114,41 @@ jobs:
           # Envs with custom_sdkconfig run a nested `pio run` from
           # ~/.platformio/penv. Keep that core on the same version as the outer core.
           # See https://github.com/pioarduino/platform-espressif32/issues/529
-          pio pkg install -e "$PIO_ENV"
+          #
+          # `pio pkg install` fetches the platform package and every libdep — JPEGDEC
+          # over git, the onepage c61 skeleton from pioarduino — so it is the first step
+          # to touch the network, and it flakes before the build's own retry can help.
+          attempts=3
+          backoff_seconds=15
+          log_file="$(mktemp)"
+
+          fetch_flake_pattern='VCSBaseException|Failed to connect|Failed to establish a new connection|ProxyError|Max retries exceeded|HTTPSConnectionPool|Could not process command|Connection refused|Failed to download|Read timed out|Temporary failure in name resolution|UnknownPackageError|HTTPClientError'
+
+          for attempt in $(seq 1 "$attempts"); do
+            echo "::group::pio pkg install -e $PIO_ENV (attempt $attempt/$attempts)"
+            if pio pkg install -e "$PIO_ENV" 2>&1 | tee "$log_file"; then
+              echo "::endgroup::"
+              echo "Installed $PIO_ENV dependencies on attempt $attempt/$attempts."
+              break
+            fi
+            echo "::endgroup::"
+
+            if grep -qE "$fetch_flake_pattern" "$log_file"; then
+              looked_like="a dependency fetch failure"
+            else
+              looked_like="an unclassified failure"
+            fi
+            echo "Attempt $attempt/$attempts to install $PIO_ENV dependencies failed; the log reads like $looked_like."
+
+            if [ "$attempt" -lt "$attempts" ]; then
+              echo "Retrying $PIO_ENV in $((attempt * backoff_seconds))s."
+              sleep $((attempt * backoff_seconds))
+            else
+              echo "::error::Gave up installing $PIO_ENV dependencies after $attempts attempts; the last one read like $looked_like."
+              exit 1
+            fi
+          done
+
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
