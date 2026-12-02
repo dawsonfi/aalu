@@ -116,7 +116,21 @@ void drawCenterCover(GfxRenderer& renderer, const Rect& cover, const RecentBook&
     BaseTheme::drawCoverPlaceholder(renderer, cover);
     return;
   }
-  HomeRenderer::drawShelfTile(renderer, cover.x, cover.y, cover.width, cover.height, thumbPath, 1);
+  HalFile file;
+  if (Storage.openFileForRead("CRSL", thumbPath, file)) {
+    Bitmap bitmap(file);
+    if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+      // A cover wider than the 0.6 aspect the slot is sized for (the thumbnail
+      // keeps the book's own aspect) would otherwise blit past the slot, the
+      // white separator and the focus ring, so fit it to the box like the
+      // side tiles' keystones.
+      renderer.drawPerspectiveBitmap(bitmap, cover.x, cover.y, cover.width, cover.height, cover.height);
+      file.close();
+      return;
+    }
+    file.close();
+  }
+  BaseTheme::drawCoverPlaceholder(renderer, cover);
 }
 
 void drawTitle(GfxRenderer& renderer, const Rect& content, const Geometry& g, const RecentBook& book) {
