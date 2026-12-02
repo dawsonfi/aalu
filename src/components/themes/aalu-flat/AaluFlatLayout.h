@@ -27,7 +27,6 @@ constexpr int kThumbTitleLines = 2;    // title label wraps to at most two lines
 // menu band's rules and the divider between the hero and the thumbnail row, so
 // every rule on the screen lines up.
 using AaluHomeLayout::kMenuBandHeight;
-using AaluHomeLayout::kMenuIconLabelGap;
 using AaluHomeLayout::kMenuIconSize;
 using AaluHomeLayout::kMenuTileGap;
 using AaluHomeLayout::kRuleInset;

@@ -68,7 +68,7 @@ Rect AaluHomeTheme::homeMenuTileRect(const Rect& menuBand, const int index, cons
 }
 
 void AaluHomeTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, const int buttonCount, const int selectedIndex,
-                                   const std::function<std::string(int index)>& buttonLabel,
+                                   const std::function<std::string(int index)>&,
                                    const std::function<UIIcon(int index)>& rowIcon) const {
   if (buttonCount <= 0) return;
 
@@ -79,8 +79,6 @@ void AaluHomeTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, const int b
   renderer.drawLine(lineX1, rect.y, lineX2, rect.y);
   renderer.drawLine(lineX1, rect.y + rect.height - 1, lineX2, rect.y + rect.height - 1);
 
-  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
-  const int contentHeight = AaluHomeLayout::kMenuIconSize + AaluHomeLayout::kMenuIconLabelGap + lineHeight;
   for (int i = 0; i < buttonCount; ++i) {
     const Rect tile = homeMenuTileRect(rect, i, buttonCount);
     if (tile.width <= 0) continue;
@@ -90,23 +88,10 @@ void AaluHomeTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, const int b
                                Color::LightGray);
     }
 
-    const int iconY = tile.y + (tile.height - contentHeight) / 2;
     const uint8_t* icon = iconForName(rowIcon(i));
     if (icon != nullptr) {
-      renderer.drawIcon(icon, tile.x + (tile.width - AaluHomeLayout::kMenuIconSize) / 2, iconY,
-                        AaluHomeLayout::kMenuIconSize);
+      renderer.drawIcon(icon, tile.x + (tile.width - AaluHomeLayout::kMenuIconSize) / 2,
+                        tile.y + (tile.height - AaluHomeLayout::kMenuIconSize) / 2, AaluHomeLayout::kMenuIconSize);
     }
-
-    // Small label font, not UI_10: "Browse Files" and "File Transfer" are 118 px
-    // at UI_10 but only 94 px here, so these four names fit a tile that is
-    // 104 px wide without an ellipsis. The AALU skin already labels its hint
-    // band and sub-headers in this font.
-    // Truncated to the tile plus the gap either side of it: two adjacent labels
-    // then touch at most, never overlap, and a band that has to hold five
-    // entries (a Plugins/OPDS slot) still keeps its labels inside it.
-    const int labelMaxWidth = tile.width + AaluHomeLayout::kMenuTileGap;
-    const std::string label = renderer.truncatedText(SMALL_FONT_ID, buttonLabel(i).c_str(), labelMaxWidth);
-    renderer.drawText(SMALL_FONT_ID, tile.x + (tile.width - renderer.getTextWidth(SMALL_FONT_ID, label.c_str())) / 2,
-                      iconY + AaluHomeLayout::kMenuIconSize + AaluHomeLayout::kMenuIconLabelGap, label.c_str());
   }
 }

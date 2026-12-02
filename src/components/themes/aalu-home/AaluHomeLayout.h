@@ -10,7 +10,6 @@ constexpr int kMenuBandHeight = 80;
 constexpr int kRuleInset = 16;
 constexpr int kMenuTileGap = 8;
 constexpr int kMenuIconSize = 32;
-constexpr int kMenuIconLabelGap = 6;
 
 // Left edge and width of one menu tile. Four destinations and five (with the
 // Plugins/OPDS slot configured) both fit.
