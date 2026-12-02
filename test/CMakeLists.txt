@@ -44,6 +44,7 @@ include(GoogleTest)
 
 add_subdirectory(streaming_json_parser)
 add_subdirectory(release_json_parser)
+add_subdirectory(ota_release_asset)
 add_subdirectory(differential_rounding)
 add_subdirectory(font_decompressor)
 add_subdirectory(hyphenation_eval)
