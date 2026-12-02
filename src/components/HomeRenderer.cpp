@@ -21,7 +21,7 @@ constexpr int kCoverCornerRadius = 6;
 // number). Each ghost is drawn before the front cover, which paints over its
 // inner edge, so the books look layered. On a 1-bit panel each ghost is a
 // white-filled, single-pixel rounded border -- a clean silhouette.
-void drawBackStack(GfxRenderer& renderer, int x, int y, int width, int height, int depth) {
+void drawBackStack(const GfxRenderer& renderer, int x, int y, int width, int height, int depth) {
   if (depth <= 0) return;
   if (depth > 2) depth = 2;
   for (int g = depth; g >= 1; --g) {
@@ -58,7 +58,7 @@ std::string coverThumbPath(const std::string& bookPath, int height) {
   return Epub(bookPath, "/.crosspoint").getThumbBmpPath(height);
 }
 
-void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
+void drawShelfTile(const GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
                    int stackSize) {
   const int ghostDepth = stackSize > 1 ? std::min(2, stackSize - 1) : 0;
   if (ghostDepth > 0) {
@@ -85,7 +85,7 @@ void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, c
   }
 }
 
-void drawTileProgressBar(GfxRenderer& renderer, int coverX, int coverY, int coverW, int coverH, int8_t percent) {
+void drawTileProgressBar(const GfxRenderer& renderer, int coverX, int coverY, int coverW, int coverH, int8_t percent) {
   if (percent < 0) return;
   constexpr int kBarH = 6;
   constexpr int kMargin = 6;

@@ -32,11 +32,11 @@ std::string coverThumbPath(const std::string& bookPath, int height);
 // when the tile is a series stack (stackSize > 1). A missing or unreadable
 // thumbnail leaves the slot blank; the label below the tile identifies the book
 // either way.
-void drawShelfTile(GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
+void drawShelfTile(const GfxRenderer& renderer, int x, int y, int width, int height, const std::string& thumbPath,
                    int stackSize);
 
 // Thin reading-progress bar inset at the bottom of a cover. `percent` is
 // clamped to [0,100]; pass <0 to draw nothing.
-void drawTileProgressBar(GfxRenderer& renderer, int coverX, int coverY, int coverW, int coverH, int8_t percent);
+void drawTileProgressBar(const GfxRenderer& renderer, int coverX, int coverY, int coverW, int coverH, int8_t percent);
 
 }  // namespace HomeRenderer
