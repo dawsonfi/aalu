@@ -127,10 +127,52 @@ jobs:
           # RELEASE_KEYS list.
           FREEINK_LCP_RELEASE_KEY: ${{ secrets.FREEINK_LCP_RELEASE_KEY }}
         run: |
+          set -uo pipefail
+
           if [ -n "$FREEINK_LCP_RELEASE_KEY" ]; then
             export PLATFORMIO_BUILD_FLAGS="-DFREEINK_LCP_RELEASE_KEY=\\\"$FREEINK_LCP_RELEASE_KEY\\\""
           fi
-          pio run -e "$PIO_ENV" -j1
+
+          # Every build failure seen on this project has been transient — a package
+          # fetch losing the network, or a runner serving a half-written tree — yet one
+          # flake voids the whole nine-device release, because the publish job requires
+          # all nine assets. A genuine source break fails every attempt, so the last
+          # failure is re-raised rather than swallowed; the classification below only
+          # tells the reader whether the log reads like a flake or like a real break.
+          attempts=3
+          backoff_seconds=15
+          log_file="$(mktemp)"
+
+          fetch_flake_pattern='VCSBaseException|Failed to connect|Failed to establish a new connection|ProxyError|Max retries exceeded|HTTPSConnectionPool|Could not process command|Connection refused|Failed to download|Read timed out|Temporary failure in name resolution|UnknownPackageError|HTTPClientError'
+          compile_error_pattern='error:|fatal error:|undefined reference to|collect2: error|\*\*\* \[[^]]+\] Error [0-9]+'
+
+          for attempt in $(seq 1 "$attempts"); do
+            echo "::group::pio run -e $PIO_ENV -j1 (attempt $attempt/$attempts)"
+            if pio run -e "$PIO_ENV" -j1 2>&1 | tee "$log_file"; then
+              echo "::endgroup::"
+              echo "Built $PIO_ENV on attempt $attempt/$attempts."
+              exit 0
+            fi
+            echo "::endgroup::"
+
+            if grep -qE "$fetch_flake_pattern" "$log_file"; then
+              looked_like="a dependency fetch failure"
+            elif grep -qE "$compile_error_pattern" "$log_file"; then
+              looked_like="a compile error"
+            else
+              looked_like="an unclassified failure"
+            fi
+            echo "Attempt $attempt/$attempts to build $PIO_ENV failed; the log reads like $looked_like."
+
+            if [ "$attempt" -lt "$attempts" ]; then
+              wait_seconds=$((attempt * backoff_seconds))
+              echo "Retrying $PIO_ENV in ${wait_seconds}s."
+              sleep "$wait_seconds"
+            fi
+          done
+
+          echo "::error::Gave up on $PIO_ENV after $attempts attempts; the last one read like $looked_like."
+          exit 1
 
       - name: Prepare firmware asset
         id: asset
