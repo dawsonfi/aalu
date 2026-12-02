@@ -201,14 +201,14 @@ jobs:
 
       - name: Generate release notes
         run: |
-          prev_tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
-          range=""
-          if [ -n "$prev_tag" ]; then
-            range="$prev_tag..HEAD"
-            echo "Changelog range: $range"
-          else
-            echo "No previous tag found; using full history"
-          fi
+          # The first release after a reset to upstream has no reachable v* tag.
+          # Bound that one at the rebase base (the upstream commit the re-port sat
+          # on) instead of falling back to the full history, which is every
+          # upstream commit since the fork point.
+          rebase_base=ced0c446
+          prev_tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "$rebase_base")
+          range="$prev_tag..HEAD"
+          echo "Changelog range: $range"
           subjects=$(git log $range --first-parent --no-merges --pretty=format:'%s')
           feats=$(echo "$subjects" | grep -E '^feat(\(.+\))?!?:' | sed -E 's/^feat(\(.+\))?!?: *//; s/^/- /' || true)
           fixes=$(echo "$subjects" | grep -E '^fix(\(.+\))?!?:' | sed -E 's/^fix(\(.+\))?!?: *//; s/^/- /' || true)
