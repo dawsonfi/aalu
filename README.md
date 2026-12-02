@@ -1,32 +1,20 @@
-# CrossPoint Reader
+# AALU
 
-[![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)
+[![Build](https://github.com/dawsonfi/aalu/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/dawsonfi/aalu/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dawsonfi/aalu)](https://github.com/dawsonfi/aalu/releases/latest)
 
-CrossPoint is open-source e-reader firmware - community-built, fully hackable, free forever. It's maintained by a growing community of developers and readers who believe your device should do what you want - not what a manufacturer decided for you.
+AALU is e-reader firmware for the Xteink X3/X4 family, built on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). It adds themes, a series-grouped bookshelf and AALU branding while keeping all of upstream's features, including OPDS, KOReader sync and the dictionary.
 
-### Now running on:
+## What AALU adds
 
-- **ESP32C3-based** Xteink X4 and X3.
-- **ESP32S3-based** Xteink X4Pro and X4Classic, Seeed reTerminal Sticky, M5PaperMono, Metalio E-Ink 4, EEGOREAD A4 and Boox Picco.
-- **ESP32C61-based** OnePage Reader
+- **Seven UI themes:** Classic, Lyra, Lyra Extended, RoundedRaff, Cover Grid, **AALU** (the default, with the flat home) and **AALU Carousel** (the cover-flow home). Choose one in Settings → Display → UI Theme.
+- **A bookshelf with series grouping:** replaces the Library screen with a cover-grid shelf. Books in a series share a stack tile that opens in reading order. The folder browser remains available as **Browse Files**.
+- **AALU branding:** the AALU boot screen and the AALU wordmark on every home screen.
+- **Prebuilt firmware for nine devices:** each release publishes `aalu-<version>-<device>.bin` assets for the device targets below, including one combined `x3-x4` image.
 
-Check [our Devices page](https://crosspointreader.com/devices) for the full list.
+The current version is **4.0.0**. The on-device updater tracks [this repository's releases](https://github.com/dawsonfi/aalu/releases). CI releases from `master`, creates the version tag and publishes all nine assets.
 
-![CrossPoint Reader running on Xteink device](./docs/images/cover.jpg)
-
-> If you're planning to buy an Xteink device, consider purchasing an **X3/X4 Developer Edition** through https://crosspointreader.com. CrossPoint receives a small share of each sale, helping fund development costs.
-
-## AALU
-
-This repository builds **AALU** (`dawsonfi/aalu`), a personal fork of CrossPoint Reader. It tracks upstream's tree and re-applies a small set of additions on top, so everything above still ships here. AALU adds:
-
-- **Seven UI themes** — Classic, Lyra, Lyra Extended, RoundedRaff, Cover Grid, **AALU** and **AALU Carousel** (Settings → Display → UI Theme). AALU is the default: the AALU look with the flat home. AALU Carousel is the cover-flow home.
-
-- **A bookshelf with series grouping** — the **Library** entry opens a cover-grid shelf of every book on the card. Books that share series metadata collapse into one stack tile with a count badge; **Confirm** opens a stack to list its members in reading order, and **Back** returns to that stack. The folder browser keeps its own **Browse Files** entry.
-
-- **AALU branding** — the AALU wordmark on the boot screen and in the home header strip.
-
-### Devices
+## Devices
 
 `.github/workflows/release.yml` builds one asset per device and attaches nine to each release. **None of these targets has been flashed by this repository's workflow — the whole matrix is build-verified only.** CI compiles each family's development env on every PR; a release builds each one's `-gh_release` env.
 
@@ -44,13 +32,33 @@ This repository builds **AALU** (`dawsonfi/aalu`), a personal fork of CrossPoint
 
 The X3 and the X4 share the combined `x3-x4` image: both report the `x4` board tag, and the updater asks for `aalu-<version>-x3-x4.bin` for either.
 
-### Version, releases and updates
+## Version, releases and updates
 
 AALU's version is `[aalu] version` in `platformio.ini`, surfaced to the firmware as `-DAALU_VERSION`. That is the one number the firmware shows and reports: the boot screen, the Settings header, **About**, the crash report, the plugin API's `{firmware_version}` and the `/api/status` web endpoint. The OTA updater compares a release against it too. (`[crosspoint] version` keeps upstream's `2.1.0` for provenance and as upstream's build identifier in dev builds; no screen, API response or crash report shows it.)
 
 Bumping `[aalu] version` *is* the release trigger: when CI on `master` goes green and no `v<version>` tag exists yet, `.github/workflows/release.yml` builds the nine assets and publishes the tag `v<version>` with them attached. The tag keeps its `v`; the asset names do not — `v4.0.0` publishes `aalu-4.0.0-<device>.bin`.
 
 The on-device updater (the firmware-update check in **Settings**, and the confirmation screen it opens) reads the release's assets for the name built from the tag with its leading `v` stripped plus the board's device token, then compares the release against `AALU_VERSION` to decide whether to install.
+
+## Upstream
+
+AALU is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). Its reading features and device support come from upstream, with the additions described above.
+
+CrossPoint is open-source e-reader firmware - community-built, fully hackable, free forever. It's maintained by a growing community of developers and readers who believe your device should do what you want - not what a manufacturer decided for you.
+
+[![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)
+
+### Now running on:
+
+- **ESP32C3-based** Xteink X4 and X3.
+- **ESP32S3-based** Xteink X4Pro and X4Classic, Seeed reTerminal Sticky, M5PaperMono, Metalio E-Ink 4, EEGOREAD A4 and Boox Picco.
+- **ESP32C61-based** OnePage Reader
+
+Check [CrossPoint's Devices page](https://crosspointreader.com/devices) for the full list.
+
+![CrossPoint Reader running on Xteink device](./docs/images/cover.jpg)
+
+> If you're planning to buy an Xteink device, consider purchasing an **X3/X4 Developer Edition** through https://crosspointreader.com. CrossPoint receives a small share of each sale, helping fund development costs.
 
 ## What can CrossPoint do?
 
