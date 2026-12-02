@@ -352,6 +352,14 @@ void HomeActivity::onEnter() {
   // classic home reads recentBooks directly.
   if (!coverGridUi && isFlatHome()) {
     buildFlatTiles();
+  } else if (!coverGridUi && isCarouselHome()) {
+    // The carousel paints every recent at once (the flow's covers plus the row
+    // below), so its bars need the same load the flat home's tiles get. Loading
+    // here, once on entry, keeps the per-draw path free of the parse: the cache
+    // is a no-op after the first call for a path.
+    for (const RecentBook& book : recentBooks) {
+      HomeProgressCache::getInstance().loadProgressFor(book.path);
+    }
   }
 
   // Trigger first update
