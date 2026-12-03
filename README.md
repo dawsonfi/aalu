@@ -42,7 +42,7 @@ The on-device updater (the firmware-update check in **Settings**, and the confir
 
 ## Upstream
 
-AALU is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). Its reading features and device support come from upstream, with the additions described above.
+AALU is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). Its reading features and device support come from upstream, with the additions described above. [docs/upstream-divergences.md](docs/upstream-divergences.md) lists the places where AALU changes upstream's own behaviour instead of adding to it, and `test/test_aalu_divergences.py` asserts that list.
 
 CrossPoint is open-source e-reader firmware - community-built, fully hackable, free forever. It's maintained by a growing community of developers and readers who believe your device should do what you want - not what a manufacturer decided for you.
 

@@ -21,7 +21,8 @@ class HomeActivity final : public Activity {
   bool hasPlugins = false;
   // The home "library" slot (index 2) shows Plugins while the plugin system is
   // enabled. NONE hides the slot. OPDS lives in the Wi-Fi menu
-  // (NetworkModeSelectionActivity) regardless.
+  // (NetworkModeSelectionActivity) regardless, where upstream puts it on this slot
+  // instead. Deliberate divergence: see docs/upstream-divergences.md.
   HomeMenuItem slotItem() const { return hasPlugins ? HomeMenuItem::PLUGINS : HomeMenuItem::NONE; }
   bool hasContinueReading = false;
   int continueReadingProgress = -1;
