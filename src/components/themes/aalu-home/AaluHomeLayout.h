@@ -40,4 +40,12 @@ constexpr int rowTileX(const int contentWidth, const int tileWidth, const int ti
   return rowX(contentWidth, tileWidth, tileGap) + index * (tileWidth + tileGap);
 }
 
+// What a horizontal swipe does to the focused row of either AALU home, in
+// slots. `dx` is the drag's travel in logical pixels, positive to the right
+// (what MappedInputManager::SwipeDir::Left/Right maps to). A drag leftward pulls
+// the next item in from the right, the same sense as the reader's page turn, so
+// the sign lives here where a host test can hold it rather than at the call
+// site. 0 (a tap, or a vertical drag) is no step.
+constexpr int rowSwipeStep(const int dx) { return dx == 0 ? 0 : (dx < 0 ? 1 : -1); }
+
 }  // namespace AaluHomeLayout

@@ -98,6 +98,17 @@ TEST(AaluCarouselLayout, NearSlotsTuckUnderTheCentreAndFarOnesStepPastThem) {
   EXPECT_EQ(slotBox(g, 2).x, slotBox(g, 1).x + g.farStep);
 }
 
+TEST(AaluCarouselLayout, LeftwardSwipeAdvancesTheFlow) {
+  // The touch home walks the flow with an arrow-key step: a leftward drag brings
+  // the next cover in from the right, which is the side the flow paints +1 on.
+  EXPECT_EQ(AaluHomeLayout::rowSwipeStep(-1), 1);
+  EXPECT_EQ(AaluHomeLayout::rowSwipeStep(+1), -1);
+  EXPECT_EQ(AaluHomeLayout::rowSwipeStep(0), 0);
+  const Geometry g = portrait(kRecents);
+  ASSERT_TRUE(g.visible);
+  EXPECT_GT(slotBox(g, 1).x, slotBox(g, 0).x);
+}
+
 TEST(AaluCarouselLayout, SideSlotsShareTheCentresVerticalBand) {
   const Geometry g = portrait(kRecents);
   ASSERT_TRUE(g.visible);

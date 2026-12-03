@@ -98,6 +98,10 @@ class HomeActivity final : public Activity {
   static bool readSeriesMetadata(const std::string& path, std::string& seriesName, std::string& seriesIndex);
   void loopFlat();
   void renderFlat();
+  // The row step this frame's horizontal swipe asks for, or 0 when the frame
+  // carries none. Both AALU homes read it: their rows are hit-tested by tap, and
+  // a swipe is neither a Down nor a Tap there.
+  int horizontalSwipeStep() const;
   void activateFlatSelection();
   void activateFlatTile(int tileIndex);
   void moveFlatFocus(int dRow, int dCol);

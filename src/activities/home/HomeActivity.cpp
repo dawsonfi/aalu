@@ -867,6 +867,17 @@ void HomeActivity::activateFlatSelection() {
   activateMenuItem(selectorIndex - flatRowBase(2));
 }
 
+int HomeActivity::horizontalSwipeStep() const {
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe != MappedInputManager::SwipeDir::Left && swipe != MappedInputManager::SwipeDir::Right) return 0;
+  // The left edge belongs to Back: every activity folds that same swipe into
+  // wasReleased(Button::Back), and on an empty home the Back check above falls
+  // through to here.
+  if (mappedInput.wasBackGesture()) return 0;
+  // wasSwipe reports a direction, not the travel the step is a sign of.
+  return AaluHomeLayout::rowSwipeStep(swipe == MappedInputManager::SwipeDir::Left ? -1 : +1);
+}
+
 void HomeActivity::loopFlat() {
   // Back keeps the classic home's shortcut: open the most recently read book.
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) && !recentBooks.empty()) {
@@ -891,6 +902,15 @@ void HomeActivity::loopFlat() {
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
     moveFlatFocus(0, +1);
+    return;
+  }
+
+  // Touch: a swipe is the row's arrow keys on a touch board -- the bands below
+  // are hit-tested by tap, and a swipe is neither a Down nor a Tap (its travel
+  // cancels the SDK's tap candidate), so without this the flat home has no way
+  // to move the selection sideways.
+  if (const int step = horizontalSwipeStep(); step != 0) {
+    moveFlatFocus(0, step);
     return;
   }
 
@@ -1105,6 +1125,15 @@ void HomeActivity::loopCarousel() {
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
     moveCarouselFocus(0, +1);
+    return;
+  }
+
+  // Touch: a swipe is the flow's arrow keys on a touch board -- the slots below
+  // are hit-tested by tap, and a swipe is neither a Down nor a Tap (its travel
+  // cancels the SDK's tap candidate), so without this the carousel can only be
+  // moved by tapping a slot, never by swiping the flow.
+  if (const int step = horizontalSwipeStep(); step != 0) {
+    moveCarouselFocus(0, step);
     return;
   }
 
