@@ -1,5 +1,6 @@
 #include "BookshelfCache.h"
 
+#include <Arduino.h>  // millis
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
@@ -15,8 +16,13 @@ namespace BookshelfCache {
 namespace {
 
 constexpr const char* kCacheFile = "/.crosspoint/bookshelf.bin";
-constexpr uint8_t kVersion = 1;
+constexpr uint8_t kVersion = 2;
 constexpr int kProgressUpdateInterval = 2;  // redraw popup every N books
+
+// FNV-1a. Every walk of the card folds the same byte sequence, so two passes
+// over an unchanged card land on the same value with no allocation.
+constexpr uint32_t kFnvOffsetBasis = 2166136261u;
+constexpr uint32_t kFnvPrime = 16777619u;
 
 // Pre-sort working record. `author` is consumed by the sort comparator and
 // dropped before persisting -- the cache file holds the slim shape.
@@ -122,15 +128,33 @@ bool compareRecords(const ScanRecord& a, const ScanRecord& b) {
   return a.title < b.title;
 }
 
+uint32_t foldSignature(uint32_t signature, const std::string& path) {
+  for (const char c : path) {
+    signature ^= static_cast<uint8_t>(c);
+    signature *= kFnvPrime;
+  }
+  // Terminate each path so "a/b" + "c" cannot hash like "a" + "/bc".
+  signature ^= 0xff;
+  signature *= kFnvPrime;
+  return signature;
+}
+
 // Iterative directory walk (worklist of folder paths) rather than recursive
-// calls, so deeply nested SD layouts cannot blow the main task stack. Collects
-// every .epub/.xtc full path.
-void enumerateBooks(std::vector<std::string>& outPaths, int maxBooks) {
+// calls, so deeply nested SD layouts cannot blow the main task stack.
+//
+// Returns the signature of the book set it saw and, when `outPaths` is non-null,
+// appends every .epub/.xtc full path to it, stopping at `pathLimit` entries
+// (0 = uncapped). The limit bounds only that list -- the walk itself reads every
+// directory either way, because a signature that depended on the cap would
+// differ between the shelf's own scan and a later probe and make the shelf
+// re-scan on every entry.
+uint32_t walkCard(std::vector<std::string>* outPaths, const int pathLimit) {
+  uint32_t signature = kFnvOffsetBasis;
   std::vector<std::string> worklist;
   worklist.reserve(8);
   worklist.emplace_back("/");
 
-  while (!worklist.empty() && static_cast<int>(outPaths.size()) < maxBooks * 4) {
+  while (!worklist.empty()) {
     const std::string folder = std::move(worklist.back());
     worklist.pop_back();
 
@@ -161,20 +185,33 @@ void enumerateBooks(std::vector<std::string>& outPaths, int maxBooks) {
       }
 
       const std::string_view filename{name};
-      if (FsHelpers::hasEpubExtension(filename) || FsHelpers::hasXtcExtension(filename)) {
-        outPaths.push_back(std::move(childPath));
+      if (!FsHelpers::hasEpubExtension(filename) && !FsHelpers::hasXtcExtension(filename)) continue;
+
+      signature = foldSignature(signature, childPath);
+      if (outPaths && (pathLimit <= 0 || static_cast<int>(outPaths->size()) < pathLimit)) {
+        outPaths->push_back(std::move(childPath));
       }
     }
     root.close();
   }
+  return signature;
 }
 
 }  // namespace
 
+uint32_t cardSignature() {
+  const uint32_t startMs = millis();
+  const uint32_t signature = walkCard(nullptr, 0);
+  LOG_DBG("BSC", "Card signature %08x in %ums", static_cast<unsigned>(signature),
+          static_cast<unsigned>(millis() - startMs));
+  return signature;
+}
+
 bool exists() { return Storage.exists(kCacheFile); }
 
-bool load(std::vector<Entry>& out) {
+bool load(std::vector<Entry>& out, uint32_t& signature) {
   out.clear();
+  signature = 0;
 
   HalFile file;
   if (!Storage.openFileForRead("BSC", kCacheFile, file)) return false;
@@ -187,7 +224,7 @@ bool load(std::vector<Entry>& out) {
   }
 
   uint16_t count = 0;
-  if (!readU16(file, count)) {
+  if (!readU16(file, count) || file.read(&signature, sizeof(signature)) != static_cast<int>(sizeof(signature))) {
     file.close();
     return false;
   }
@@ -210,7 +247,7 @@ bool load(std::vector<Entry>& out) {
   return true;
 }
 
-bool save(const std::vector<Entry>& entries) {
+bool save(const std::vector<Entry>& entries, const uint32_t signature) {
   Storage.mkdir("/.crosspoint");
 
   HalFile file;
@@ -220,7 +257,8 @@ bool save(const std::vector<Entry>& entries) {
   }
 
   const size_t count = std::min<size_t>(entries.size(), 0xffff);
-  if (!writeU8(file, kVersion) || !writeU16(file, static_cast<uint16_t>(count))) {
+  if (!writeU8(file, kVersion) || !writeU16(file, static_cast<uint16_t>(count)) ||
+      file.write(&signature, sizeof(signature)) != static_cast<int>(sizeof(signature))) {
     LOG_ERR("BSC", "Failed to write cache header");
     file.close();
     return false;
@@ -252,13 +290,17 @@ void invalidate() {
 
 bool removeBook(const std::string& path) {
   std::vector<Entry> entries;
-  if (!load(entries)) return false;
+  uint32_t signature = 0;
+  if (!load(entries, signature)) return false;
 
   auto it = std::find_if(entries.begin(), entries.end(), [&](const Entry& e) { return e.path == path; });
   if (it == entries.end()) return false;
 
   entries.erase(it);
-  return save(entries);
+  // The card changed under us (the book is gone), so the stored signature is
+  // already stale and the next shelf entry re-scans. That is one scan for a real
+  // change, not a standing mismatch: the scan records the new signature.
+  return save(entries, signature);
 }
 
 bool scan(GfxRenderer& renderer, const Rect& popupRect, std::vector<Entry>& out, int thumbnailHeight, int maxBooks) {
@@ -267,7 +309,7 @@ bool scan(GfxRenderer& renderer, const Rect& popupRect, std::vector<Entry>& out,
 
   std::vector<std::string> paths;
   paths.reserve(64);
-  enumerateBooks(paths, maxBooks);
+  const uint32_t signature = walkCard(&paths, maxBooks * 4);
 
   const int totalCandidates = static_cast<int>(paths.size());
   emitProgress(renderer, popupRect, 0, totalCandidates);
@@ -336,9 +378,9 @@ bool scan(GfxRenderer& renderer, const Rect& popupRect, std::vector<Entry>& out,
     out.push_back(std::move(entry));
   }
 
-  const bool persisted = save(out);
-  LOG_DBG("BSC", "Scan complete: %d books (of %d candidates), persisted=%d", static_cast<int>(out.size()),
-          totalCandidates, persisted ? 1 : 0);
+  const bool persisted = save(out, signature);
+  LOG_DBG("BSC", "Scan complete: %d books (of %d candidates), signature %08x, persisted=%d",
+          static_cast<int>(out.size()), totalCandidates, static_cast<unsigned>(signature), persisted ? 1 : 0);
   return persisted;
 }
 

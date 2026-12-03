@@ -78,7 +78,12 @@ void BookshelfActivity::loadOrScan() {
   // entry for exactly this reason; the shelf must do the same or a downloaded
   // book stays invisible until the user asks for a refresh. The marker is one
   // stat, so an unchanged card still hits the cache without a walk.
-  if (!library::isLibraryIndexDirty() && BookshelfCache::exists() && BookshelfCache::load(entries)) {
+  //
+  // The marker is not the only way a book can arrive (see cardUnchanged), so the
+  // cache is only reused while the card still holds the books it names.
+  uint32_t cachedCardSignature = 0;
+  if (!library::isLibraryIndexDirty() && BookshelfCache::exists() &&
+      BookshelfCache::load(entries, cachedCardSignature) && cardUnchanged(cachedCardSignature)) {
     buildTiles();
     mode = entries.empty() ? Mode::Empty : Mode::Grid;
     return;
@@ -87,6 +92,30 @@ void BookshelfActivity::loadOrScan() {
   // Cold cache or a stale library: scan synchronously. Show the popup first so
   // the user knows something is happening before we start hitting the SD card.
   runScan();
+}
+
+bool BookshelfActivity::cardUnchanged(const uint32_t cachedCardSignature) {
+  // A book can reach the card with no firmware writer running at all: the card
+  // written in a PC's card reader, or rewritten by the host during a USB Drive
+  // session (the device reboots when one ends, so the next shelf entry is
+  // already in a new boot). Neither leaves the dirty marker, and neither can be
+  // noticed from one directory's metadata -- this filesystem's directory
+  // timestamps are only as good as the writer that set them, and the firmware
+  // sets none of its own. So the card's book set is walked and compared against
+  // the one the cache was scanned from.
+  //
+  // Both ways in require the device to have been off, so once per boot is
+  // enough, and the walk (directory entries only -- no book is opened) stays off
+  // the cost of the other entries.
+  static bool probedThisBoot = false;
+  if (probedThisBoot) return true;
+  probedThisBoot = true;
+
+  const uint32_t signature = BookshelfCache::cardSignature();
+  if (signature == cachedCardSignature) return true;
+  LOG_DBG("HOME", "Card changed since the shelf was cached (%08x -> %08x); rescanning",
+          static_cast<unsigned>(cachedCardSignature), static_cast<unsigned>(signature));
+  return false;
 }
 
 void BookshelfActivity::runScan() {

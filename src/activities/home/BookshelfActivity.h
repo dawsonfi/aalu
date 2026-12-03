@@ -12,8 +12,9 @@
 // on the SD card becomes a cover tile; books that share series metadata
 // collapse into a single stack tile with a count badge. Backed by a persisted
 // cache (BookshelfCache): the SD card is only re-walked on cold open, on a
-// long-press Back refresh, or when an inbound transfer has marked the library
-// stale (library::isLibraryIndexDirty).
+// long-press Back refresh, when an inbound transfer has marked the library
+// stale (library::isLibraryIndexDirty), or when the card no longer holds the
+// books the cache was scanned from (see cardUnchanged).
 class BookshelfActivity final : public Activity {
  public:
   explicit BookshelfActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -57,6 +58,9 @@ class BookshelfActivity final : public Activity {
 
   // --- Lifecycle helpers ---
   void loadOrScan();
+  // True when the card still holds the book set the cache was scanned from;
+  // false means the caller must rescan. Walks the card at most once per boot.
+  bool cardUnchanged(uint32_t cachedCardSignature);
   void runScan();
   void buildTiles();
   bool isFocusOnSeries() const;

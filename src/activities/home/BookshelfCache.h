@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,13 +11,16 @@ class GfxRenderer;
 
 // Persistent cache for the shelf activity. The cache is the source of truth for
 // the on-device library view -- the SD card is only walked on cold open, manual
-// refresh, or when an inbound transfer has marked the library stale
-// (library::isLibraryIndexDirty).
+// refresh, when an inbound transfer has marked the library stale
+// (library::isLibraryIndexDirty), or when the card signature stored here no
+// longer matches the card (see cardSignature; covers a book that arrived
+// without any firmware writer, e.g. a card written on a PC).
 //
 // Storage layout:
-//   /.crosspoint/bookshelf.bin v1
-//     u8  version (== 1)
+//   /.crosspoint/bookshelf.bin v2
+//     u8  version (== 2)
 //     u16 count
+//     u32 cardSignature (the card the scan below was made from)
 //     repeat `count` records:
 //       u16 + bytes : path           (required, non-empty)
 //       u16 + bytes : title          (display label for single-book tiles)
@@ -44,14 +48,28 @@ struct Entry {
 // when this returns false, the activity must scan before rendering.
 bool exists();
 
-// Read every record from the cache file into `out`. Returns true on success
-// (file present, version matches, all records parsed). On any failure the caller
-// should treat the cache as cold and trigger `scan`.
-bool load(std::vector<Entry>& out);
+// Signature of the book set currently on the card: a fingerprint of every
+// `.epub`/`.xtc` path in enumeration order, built by walking directory entries
+// only -- no book is opened. `scan` stores the signature of the card it scanned,
+// so a later pass can tell whether the card still holds those books. A card whose
+// directory order another writer rearranged reads as changed; that costs one
+// scan and can never hide a book.
+//
+// The signature covers every book on the card, never a capped prefix of them, so
+// it cannot disagree with itself between passes. A cache written by an older
+// version has no signature and fails `load`.
+uint32_t cardSignature();
 
-// Overwrite the cache file with `entries` in their current order. Callers must
-// sort first; this function does not reorder.
-bool save(const std::vector<Entry>& entries);
+// Read every record from the cache file into `out`; `signature` receives the
+// card signature the cache was written with. Returns true on success (file
+// present, version matches, all records parsed). On any failure the caller
+// should treat the cache as cold and trigger `scan`.
+bool load(std::vector<Entry>& out, uint32_t& signature);
+
+// Overwrite the cache file with `entries` in their current order, recording
+// `signature` as the card they came from. Callers must sort first; this function
+// does not reorder.
+bool save(const std::vector<Entry>& entries, uint32_t signature);
 
 // Delete the cache file so the next shelf open re-scans the SD card. Idempotent.
 void invalidate();
@@ -71,6 +89,9 @@ bool removeBook(const std::string& path);
 // Progress is reported by filling `popupRect` -- the caller draws the popup
 // chrome. `maxBooks` caps the result so a card with thousands of EPUBs doesn't
 // hang the UI for minutes; books beyond the cap are skipped with a LOG_DBG.
+//
+// Records the card signature it scanned, so a later `cardSignature` can tell
+// whether the cache still describes the card.
 bool scan(GfxRenderer& renderer, const Rect& popupRect, std::vector<Entry>& out, int thumbnailHeight,
           int maxBooks = 300);
 
