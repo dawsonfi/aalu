@@ -137,7 +137,7 @@ The **Library** entry opens AALU's **bookshelf**: a cover grid of every supporte
 - **Delete a book:** Hold **Confirm** on a single-book tile to delete that book, then confirm.
 - **Refresh:** Hold **Back** to re-walk the SD card and rebuild the shelf. A short press of **Back** returns to the Home screen.
 
-The shelf reads a cache built on its first open and re-walked only on a cold open or after a manual refresh, so opening it is instant. **Settings → Library → Refresh Library** rebuilds it from anywhere. The **[Browse Files](#33-browse-files-screen)** entry is a plain folder browser for the same card.
+The shelf reads a cache built on its first open and re-walked only on a cold open, a manual refresh, or when a book arrived after the cache was built: a download, an upload, or a WebDAV/plugin write marks the library stale, and the next open rebuilds the cache, so opening it is instant otherwise. **Settings → Library → Refresh Library** rebuilds it from anywhere. The **[Browse Files](#33-browse-files-screen)** entry is a plain folder browser for the same card.
 
 > [!NOTE]
 > Upstream CrossPoint's indexed **Library** list — title/author search, recently-added and alphabetical views, and sortable grouping — is not reachable in AALU; the Library entry is the bookshelf.
