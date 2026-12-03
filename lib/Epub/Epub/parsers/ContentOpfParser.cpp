@@ -40,11 +40,16 @@ bool isXmlWhitespace(const char c) { return c == ' ' || c == '\t' || c == '\r' |
 // a multi-megabyte title would exhaust the heap. Downstream consumers truncate
 // far below this anyway, so overflow is clamped, not fatal.
 constexpr size_t MAX_METADATA_TEXT = 512;
+// A description is a blurb, not a label: the card's longest one is ~3 KB of
+// markup, and the shared 512-byte label limit cut 22 of its 24 described books
+// off mid-sentence. Still clamped, so the untrusted-input bound above holds,
+// but with room for a whole blurb.
+constexpr size_t MAX_DESCRIPTION_TEXT = 4096;
 constexpr size_t MAX_COLLECTION_CANDIDATES = 8;
 
 void appendMetadataText(std::string& out, const XML_Char* text, const int len, bool& spacePending,
-                        bool* separatorPending = nullptr) {
-  if (out.size() >= MAX_METADATA_TEXT) return;  // already clamped and logged
+                        bool* separatorPending = nullptr, const size_t maxLength = MAX_METADATA_TEXT) {
+  if (out.size() >= maxLength) return;  // already clamped and logged
   for (int i = 0; i < len; i++) {
     const char c = text[i];
     if (isXmlWhitespace(c)) {
@@ -52,8 +57,8 @@ void appendMetadataText(std::string& out, const XML_Char* text, const int len, b
       continue;
     }
 
-    if (out.size() >= MAX_METADATA_TEXT) {
-      LOG_DBG("COF", "Metadata text exceeds %u bytes; truncating", static_cast<unsigned>(MAX_METADATA_TEXT));
+    if (out.size() >= maxLength) {
+      LOG_DBG("COF", "Metadata text exceeds %u bytes; truncating", static_cast<unsigned>(maxLength));
       return;
     }
     if (separatorPending != nullptr && *separatorPending) {
@@ -73,10 +78,10 @@ std::string lowerAscii(std::string value) {
   return value;
 }
 
-std::string boundedMetadataValue(const XML_Char* value) {
+std::string boundedMetadataValue(const XML_Char* value, const size_t maxLength = MAX_METADATA_TEXT) {
   if (!value) return {};
   size_t length = 0;
-  while (length < MAX_METADATA_TEXT && value[length] != '\0') ++length;
+  while (length < maxLength && value[length] != '\0') ++length;
   return std::string(value, length);
 }
 
@@ -309,6 +314,29 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     if (property == "belongs-to-collection" || property == "collection-type" || property == "group-position") {
       self->state = IN_META_TEXT;
       self->metadataSpacePending = false;
+      return;
+    }
+
+    // A blurb is not always a <description> element. EPUB 3 tools write it as
+    // <meta property="dcterms:description">…</meta> and calibre as
+    // <meta name="calibre:description" content="…"/>. Either spelling, either
+    // carrier, lands in the same field as <dc:description> — and only when
+    // nothing supplied one already.
+    const bool descriptionMeta = property == "dcterms:description" || lowerName == "calibre:description";
+    if (descriptionMeta && self->description.empty()) {
+      // The blurb may be the element's text or its content attribute. The scan
+      // above bounds every <meta> attribute at the label limit, so the
+      // attribute carrier is re-read here at the blurb's own.
+      for (int i = 0; atts[i]; i += 2) {
+        if (xmlLocalNameEquals(atts[i], "content")) {
+          self->description = boundedMetadataValue(atts[i + 1], MAX_DESCRIPTION_TEXT);
+          break;
+        }
+      }
+      if (self->description.empty() && property == "dcterms:description") {
+        self->state = IN_META_DESCRIPTION;
+        self->metadataSpacePending = false;
+      }
     }
     return;
   }
@@ -495,7 +523,12 @@ void XMLCALL ContentOpfParser::characterData(void* userData, const XML_Char* s, 
   }
 
   if (self->state == IN_BOOK_DESCRIPTION) {
-    appendMetadataText(self->description, s, len, self->metadataSpacePending);
+    appendMetadataText(self->description, s, len, self->metadataSpacePending, nullptr, MAX_DESCRIPTION_TEXT);
+    return;
+  }
+
+  if (self->state == IN_META_DESCRIPTION) {
+    appendMetadataText(self->description, s, len, self->metadataSpacePending, nullptr, MAX_DESCRIPTION_TEXT);
     return;
   }
 
@@ -552,6 +585,11 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
   }
 
   if (self->state == IN_BOOK_DESCRIPTION && xmlLocalNameEquals(name, "description")) {
+    self->state = IN_METADATA;
+    return;
+  }
+
+  if (self->state == IN_META_DESCRIPTION && xmlLocalNameEquals(name, "meta")) {
     self->state = IN_METADATA;
     return;
   }

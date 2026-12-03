@@ -22,6 +22,7 @@ class ContentOpfParser final : public Print {
     IN_BOOK_DESCRIPTION,
     IN_BOOK_IDENTIFIER,
     IN_META_TEXT,
+    IN_META_DESCRIPTION,
     IN_MANIFEST,
     IN_SPINE,
     IN_GUIDE,

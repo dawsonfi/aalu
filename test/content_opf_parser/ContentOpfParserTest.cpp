@@ -318,3 +318,70 @@ TEST(ContentOpfParserDescription, AbsentDescriptionStaysEmpty) {
 
   EXPECT_TRUE(parser.description.empty());
 }
+
+TEST(ContentOpfParserDescription, KeepsADescriptionLongerThanTheMetadataCap) {
+  std::string blurb;
+  for (int i = 0; blurb.size() < 2000; ++i) {
+    if (!blurb.empty()) blurb += ' ';
+    blurb += "Word " + std::to_string(i) + " of a blurb that outgrows the label cap.";
+  }
+  const std::string xml = R"(<package xmlns:dc="urn:dc"><metadata><dc:title>Dune</dc:title><dc:description>)" + blurb +
+                          R"(</dc:description></metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  ASSERT_GT(blurb.size(), 512u);
+  EXPECT_EQ(parser.description.size(), blurb.size());
+  EXPECT_EQ(parser.description, blurb);
+}
+
+TEST(ContentOpfParserDescription, ClampsARunawayDescriptionAtItsOwnLimit) {
+  const std::string hugeBlurb(64 * 1024, 'B');
+  const std::string xml = "<package xmlns:dc=\"urn:dc\"><metadata><dc:title>T</dc:title><dc:description>" + hugeBlurb +
+                          "</dc:description></metadata></package>";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_EQ(parser.description.size(), 4096u);
+  EXPECT_EQ(parser.description[0], 'B');
+}
+
+TEST(ContentOpfParserDescription, ReadsDescriptionFromADctermsMetaElement) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc" xmlns:dcterms="urn:dcterms"><metadata>
+    <dc:title>Dune</dc:title>
+    <meta property="dcterms:description">Arrakis is a desert planet.</meta>
+  </metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_EQ(parser.description, "Arrakis is a desert planet.");
+}
+
+TEST(ContentOpfParserDescription, ReadsDescriptionFromACalibreMetaAttribute) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc"><metadata>
+    <dc:title>Dune</dc:title>
+    <meta name="calibre:description" content="Arrakis is a desert planet."/>
+  </metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_EQ(parser.description, "Arrakis is a desert planet.");
+}
+
+TEST(ContentOpfParserDescription, KeepsTheDescriptionElementWhenAMetaFollows) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc" xmlns:dcterms="urn:dcterms"><metadata>
+    <dc:title>Dune</dc:title>
+    <dc:description>Arrakis is a desert planet.</dc:description>
+    <meta property="dcterms:description">A second blurb.</meta>
+    <meta name="calibre:description" content="A third blurb."/>
+  </metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_EQ(parser.description, "Arrakis is a desert planet.");
+}
