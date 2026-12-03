@@ -10,7 +10,8 @@ class GfxRenderer;
 
 // Persistent cache for the shelf activity. The cache is the source of truth for
 // the on-device library view -- the SD card is only walked on cold open, manual
-// refresh, or after an inbound transfer invalidates the cache.
+// refresh, or when an inbound transfer has marked the library stale
+// (library::isLibraryIndexDirty).
 //
 // Storage layout:
 //   /.crosspoint/bookshelf.bin v1

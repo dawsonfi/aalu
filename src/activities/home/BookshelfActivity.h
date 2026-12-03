@@ -10,8 +10,9 @@
 // Cover-grid view of the whole library (the home "Library" entry). Every book
 // on the SD card becomes a cover tile; books that share series metadata
 // collapse into a single stack tile with a count badge. Backed by a persisted
-// cache (BookshelfCache): the SD card is only re-walked on cold open or after a
-// long-press Back refresh.
+// cache (BookshelfCache): the SD card is only re-walked on cold open, on a
+// long-press Back refresh, or when an inbound transfer has marked the library
+// stale (library::isLibraryIndexDirty).
 class BookshelfActivity final : public Activity {
  public:
   explicit BookshelfActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)

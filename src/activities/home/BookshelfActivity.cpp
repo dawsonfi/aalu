@@ -6,6 +6,7 @@
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
 
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SeriesGrouping.h"
 #include "SeriesViewerActivity.h"
@@ -70,14 +72,20 @@ void BookshelfActivity::onExit() {
 }
 
 void BookshelfActivity::loadOrScan() {
-  if (BookshelfCache::exists() && BookshelfCache::load(entries)) {
+  // A book that arrived while the shelf was closed leaves the retained library
+  // state stale: every inbound transfer (OPDS, the web server, WebDAV, a
+  // plugin) calls library::markLibraryIndexDirty. Upstream rebuilds its index on
+  // entry for exactly this reason; the shelf must do the same or a downloaded
+  // book stays invisible until the user asks for a refresh. The marker is one
+  // stat, so an unchanged card still hits the cache without a walk.
+  if (!library::isLibraryIndexDirty() && BookshelfCache::exists() && BookshelfCache::load(entries)) {
     buildTiles();
     mode = entries.empty() ? Mode::Empty : Mode::Grid;
     return;
   }
 
-  // Cold cache: scan synchronously. Show the popup first so the user knows
-  // something is happening before we start hitting the SD card.
+  // Cold cache or a stale library: scan synchronously. Show the popup first so
+  // the user knows something is happening before we start hitting the SD card.
   runScan();
 }
 
@@ -91,6 +99,17 @@ void BookshelfActivity::runScan() {
   Rect popupRect = GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
   GUI.fillPopupProgress(renderer, popupRect, 0);
   renderer.displayBuffer();
+
+  // Refresh the retained index too when the transfer that got us here marked it
+  // stale. Upstream's own on-entry rebuild clears the marker; without it the
+  // shelf would re-walk on every entry, and the cover-grid home (which reads
+  // this index) would keep serving the book list from before the download.
+  if (library::isLibraryIndexDirty()) {
+    library::BuildStats stats;
+    if (!library::buildLibraryIndex("/", stats, SETTINGS.libraryUseMetadata != 0)) {
+      LOG_ERR("HOME", "library index rebuild failed; shelf scan continues");
+    }
+  }
 
   entries.clear();
   BookshelfCache::scan(renderer, popupRect, entries, HomeRenderer::kThumbnailCoverHeight, kMaxBookshelfBooks);
