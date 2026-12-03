@@ -6,6 +6,7 @@
 
 #include "../Activity.h"
 #include "BookshelfCache.h"
+#include "components/OptionPopup.h"
 
 // Cover-grid view of the whole library (the home "Library" entry). Every book
 // on the SD card becomes a cover tile; books that share series metadata
@@ -82,6 +83,15 @@ class BookshelfActivity final : public Activity {
 
   // --- Input handlers ---
   void openFocused();
+  // The held-book menu upstream draws for a list row: Open, Delete. One rule
+  // for the button hold and the touch long-press. A stack falls through to
+  // openFocused(): a series is not a file, so nothing here could act on it.
+  void openTileMenu(int tileIndex);
+  // Tile under a logical screen point. The shelf paints its own tiles, so this
+  // mirrors renderGrid()'s geometry rather than a theme helper's.
+  bool tileIndexAt(int x, int y, int& tileIndex) const;
   void confirmDeleteFocused();
   void dropEntry(const std::string& path);
+
+  OptionPopup optionPopup;
 };

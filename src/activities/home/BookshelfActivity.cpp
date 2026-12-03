@@ -193,6 +193,29 @@ int BookshelfActivity::rowStride() const {
   return even > contentH ? even : contentH;
 }
 
+bool BookshelfActivity::tileIndexAt(const int x, const int y, int& tileIndex) const {
+  if (tiles.empty()) return false;
+
+  const int gridTop = gridTopY();
+  if (y < gridTop || y >= gridBottomY()) return false;
+  const int screenW = renderer.getScreenWidth();
+  const int gridLeft = (screenW - kCols * kCellW) / 2;
+  if (x < gridLeft || x >= gridLeft + kCols * kCellW) return false;
+
+  const int stride = rowStride();
+  const int row = (y - gridTop) / stride;
+  if (row < 0 || row >= rowCount()) return false;
+  // A row's stride carries the gap to the row below it: the uncovered band
+  // between two rows belongs to neither tile.
+  const int contentH = kCoverPadTop + kCoverH + kLabelGap + renderer.getLineHeight(UI_10_FONT_ID) * 2;
+  if (y - gridTop - row * stride >= contentH) return false;
+
+  const int index = (scrollRow + row) * kCols + (x - gridLeft) / kCellW;
+  if (index < 0 || index >= static_cast<int>(tiles.size())) return false;
+  tileIndex = index;
+  return true;
+}
+
 void BookshelfActivity::clampFocus() {
   const int total = static_cast<int>(tiles.size());
   if (total == 0) {
@@ -220,6 +243,9 @@ void BookshelfActivity::clampScroll() {
 void BookshelfActivity::loop() {
   if (mode == Mode::Loading) return;
 
+  // The options menu owns input while it is up, Back included.
+  if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+
   // Long-press Back = re-scan. Short-press Back = goHome.
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (mappedInput.getHeldTime() >= ReaderUtils::GO_HOME_MS) {
@@ -236,12 +262,26 @@ void BookshelfActivity::loop() {
   const int total = static_cast<int>(tiles.size());
   bool changed = false;
 
+  // Touch: holding a cover is the button board's held Confirm. The shelf paints
+  // its own tiles, so the hit-test mirrors renderGrid()'s geometry.
+  int touchX = 0;
+  int touchY = 0;
+  if (mappedInput.wasScreenLongPress(touchX, touchY)) {
+    int tile = -1;
+    if (tileIndexAt(touchX, touchY, tile)) {
+      focusIndex = tile;
+      clampScroll();
+      openTileMenu(tile);
+    }
+    return;
+  }
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    // Long-press Confirm on a single-book tile deletes the book. On a series
-    // stack it falls through to short-press semantics (drill in); deleting a
-    // whole series was not part of the design.
-    if (mappedInput.getHeldTime() >= ReaderUtils::GO_HOME_MS && !isFocusOnSeries()) {
-      confirmDeleteFocused();
+    // Long-press Confirm opens the book options; it used to delete the book
+    // outright, with a stack falling through to short-press semantics (drill
+    // in), which openTileMenu keeps.
+    if (mappedInput.getHeldTime() >= ReaderUtils::GO_HOME_MS) {
+      openTileMenu(focusIndex);
       return;
     }
     openFocused();
@@ -334,6 +374,29 @@ void BookshelfActivity::dropEntry(const std::string& path) {
   requestUpdate(true);
 }
 
+void BookshelfActivity::openTileMenu(const int tileIndex) {
+  if (tileIndex < 0 || tileIndex >= static_cast<int>(tiles.size())) return;
+  focusIndex = tileIndex;
+  // A stack is a series, not a file: the shelf cannot say which member the
+  // reader meant, and upstream has no series to copy a delete form from. It
+  // keeps the drill-in it had before the menu existed.
+  if (tiles[tileIndex].entryIndices.size() > 1) {
+    openFocused();
+    return;
+  }
+
+  const BookshelfCache::Entry& entry = entries[static_cast<size_t>(tiles[tileIndex].entryIndices.front())];
+  const char* TILE_OPTIONS[] = {tr(STR_OPEN), tr(STR_DELETE)};
+  optionPopup.show(tr(STR_LIBRARY), entry.title.c_str(), TILE_OPTIONS, 2, /*currentIndex=*/0, [this](const int choice) {
+    if (choice == 0) {
+      openFocused();
+    } else if (choice == 1) {
+      confirmDeleteFocused();
+    }
+  });
+  requestUpdate();
+}
+
 void BookshelfActivity::confirmDeleteFocused() {
   if (tiles.empty()) return;
   if (isFocusOnSeries()) return;
@@ -367,6 +430,10 @@ void BookshelfActivity::confirmDeleteFocused() {
 }
 
 void BookshelfActivity::render(RenderLock&&) {
+  // The options menu draws over the grid it was opened from, in this frame's
+  // framebuffer; no clear.
+  if (optionPopup.processRender(renderer, mappedInput)) return;
+
   if (mode == Mode::Loading) {
     // Popup is already on-screen from runScan(); just leave it.
     renderer.displayBuffer();
